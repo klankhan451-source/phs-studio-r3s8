@@ -119,6 +119,36 @@ function picCandidates(C, pack, noun) {
   return out;
 }
 
+/* Canonical picture for a word: ONE illustration family
+   for the whole book — Twemoji first (the flattest, most
+   consistent of the three open sets), then Noto, then
+   Fluent — with hand-picked exceptions where another set's
+   picture is unmistakably clearer for a young child (jam:
+   the Fluent jar reads as a jam jar, not an empty glass;
+   bug: the Noto caterpillar is naturally green, while
+   Twemoji's is purple). No rotation across sets between
+   books: mixing Noto/Twemoji/Fluent in one book is the
+   single biggest "looks generated" tell (Gemini, ChatGPT
+   and KDP-seller research all agree). */
+var PHS_PIC_EXCEPTION = { jam: 'jam_3.svg', bug: 'bug_1.svg' };
+function canonicalLibPic(C, noun) {
+  var lib = (C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || [];
+  if (!lib.length) return null;
+  var ex = PHS_PIC_EXCEPTION[noun.w];
+  if (ex) {
+    for (var i = 0; i < lib.length; i++) {
+      if (lib[i].src.indexOf(ex) !== -1) return lib[i].src;
+    }
+  }
+  var order = ['twemoji', 'noto', 'fluent'];
+  for (var o = 0; o < order.length; o++) {
+    for (var j = 0; j < lib.length; j++) {
+      if (lib[j].via === order[o]) return lib[j].src;
+    }
+  }
+  return lib[0].src;
+}
+
 function picFor(C, packId, noun, customPics, variantSel) {
   if (!noun) return '';
   if (customPics && customPics[noun.w]) return customPics[noun.w];
@@ -141,7 +171,7 @@ function picFor(C, packId, noun, customPics, variantSel) {
         return 'assets/storybook/' + noun.w + '.png';
       }
       if (lib.length) {
-        return lib[((idx % lib.length) + lib.length) % lib.length].src;
+        return canonicalLibPic(C, noun);
       }
       if (C.PHS_STORYBOOK && C.PHS_STORYBOOK[noun.w]) {
         return 'assets/storybook/' + noun.w + '.png';
@@ -151,7 +181,11 @@ function picFor(C, packId, noun, customPics, variantSel) {
     } else {
       var cands = picCandidates(C, pack, noun);
       if (cands.length) {
-        return cands[((idx % cands.length) + cands.length) % cands.length];
+        /* the storybook pack's own original art stays first;
+           library pictures always resolve to the canonical
+           one-family variant, never a rotated mix */
+        if (cands[0].indexOf('storybook') !== -1) return cands[0];
+        return canonicalLibPic(C, noun) || cands[0];
       }
     }
   }

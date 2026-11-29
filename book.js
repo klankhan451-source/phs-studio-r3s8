@@ -220,8 +220,9 @@ function bookCss(design, opts) {
   '.cov-hero-side { font-size: 40pt; line-height: 1.1; }' +
   /* when the hero art is the book's own picture art (SVG/img)
      instead of emoji text, size the images to fill the stage */
-  '.cov-hero-main img { height: 40mm; width: auto; }' +
-  '.cov-hero-side img { height: 28mm; width: auto; }' +
+  '.cov-hero-main img { height: 40mm; width: auto; filter: saturate(.88) sepia(.10); }' +
+  '.cov-hero-side img { height: 28mm; width: auto; filter: saturate(.88) sepia(.10); }' +
+  '.cov-hero-main, .cov-hero-side { background: radial-gradient(circle at 50% 55%, rgba(255,252,240,.8), rgba(255,252,240,0) 72%); border-radius: 50%; padding: 3mm; }' +
   '.cov-hero-stage:has(img) { align-items: center; }' +
   '.cov-prodline { font-size: 8.5pt; letter-spacing: 2px; opacity: .85; margin-top: 1.5mm; }' +
   /* back-cover staircase: the 8 levels as rising steps */
@@ -278,12 +279,14 @@ function bookCss(design, opts) {
   '.st-n { font-weight: bold; color: ' + d.accent + '; font-size: 13pt; }' +
   '.st-sentence { font-size: 14.5pt; line-height: 1.35; }' +
   '.st-pics { display: flex; gap: 4mm; margin-top: 3mm; }' +
-  '.pic-box { flex: 1; border: 1.8px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: ' + d.cellBg + '; text-align: center; padding: 1.5mm 1mm 1mm; }' +
+  '.pic-box { flex: 1; border: none; border-radius: 26px; background: radial-gradient(ellipse 62% 13% at 50% 87%, rgba(96,64,32,.17), rgba(96,64,32,0) 70%), ' + d.cellAlt + '; text-align: center; padding: 2mm 1mm 1.5mm; height: 31mm; display: flex; align-items: center; justify-content: center; }' +
+  '.st-pics { justify-content: center; }' +
+  '.st-pics .pic-box { flex: 0 1 37mm; }' +
   '.pic-box .pic { font-size: 34pt; line-height: 1.25; }' +
   /* the buyer's own uploaded pictures: same box as the
      emoji, fitted whole on white, never cropped */
-  '.pic-img { object-fit: contain; background: #ffffff; vertical-align: middle; }' +
-  '.pic img.pic-img { height: 21mm; max-width: 95%; }' +
+  '.pic-img { object-fit: contain; vertical-align: middle; }' +
+  '.pic img.pic-img { height: 23mm; max-width: 95%; filter: saturate(.88) sepia(.10); }' +
   '.builder-pic .pic img.pic-img { height: 22mm; }' +
   '.seq-pic .pic img.pic-img { height: 22mm; }' +
   '.comp-scene img.pic-img { height: 18mm; }' +
