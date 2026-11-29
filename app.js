@@ -1892,6 +1892,20 @@ if (typeof module !== 'undefined' && module.exports) {
           got + ' different ones — so the book uses ' + got + '. Lower the number, or add your own sentences on the Build tab.</span></div>';
       }
     });
+    /* own-sentence level warnings: words the buyer typed
+       that this level has not taught yet — the sentences
+       carrying them are not fully decodable at this level */
+    var warnSet = {};
+    draft.sections.forEach(function (s) {
+      s.items.forEach(function (it) {
+        (it.warnWords || []).forEach(function (w) { warnSet[w] = true; });
+      });
+    });
+    var warnList = Object.keys(warnSet);
+    if (warnList.length) {
+      rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Your own sentences:</b> these words are not taught yet at this level, so those sentences are not fully decodable here: ' +
+        warnList.map(escapeHtml).join(', ') + '. Edit them on the Build tab, or use them in a higher-level book.</span></div>';
+    }
     rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span>Answer keys are drawn from the printed pages themselves — they always match.</span></div>';
     body.innerHTML = rows;
   }
@@ -1929,7 +1943,13 @@ if (typeof module !== 'undefined' && module.exports) {
      so the list never floods). */
   function autoSaveProject(name) {
     if (!draft) return;
-    var list = loadProjects().filter(function (p) { return !p.auto; });
+    /* keep every manual save plus the SIX most recent
+       auto-saves — an earlier version deleted all previous
+       auto books, so "My Books" only ever held the latest */
+    var all = loadProjects();
+    var manuals = all.filter(function (p) { return !p.auto; });
+    var autos = all.filter(function (p) { return p.auto; }).slice(0, 5);
+    var list = manuals.concat(autos);
     list.unshift({ name: name, savedAt: new Date().toLocaleString(), auto: true, state: readState() });
     saveProjects(list.slice(0, 24));
     renderProjects();

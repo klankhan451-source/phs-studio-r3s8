@@ -646,12 +646,21 @@ function commitPictureItem(ctx, filled, pics) {
   (pics || []).forEach(function (p) { ctx.picUse[p] = (ctx.picUse[p] || 0) + 1; });
 }
 
+/* Words that must never be the PICTURE TARGET of a strip:
+   their pictures cannot be identified reliably by a child —
+   "garden" renders as a single sunflower in the emoji pack,
+   and "morning" (a time, pictured as a sunrise) is ambiguous
+   against sun/cloud pictures. They still appear inside
+   sentences; they just never carry a picture question. */
+var PHS_NO_PICTURE_TARGET = { garden: true, morning: true };
+
 /* Read & Circle strip: { type:'circle', sentence, correct:{w,e},
    options: [3 noun objects shuffled] } */
 function makeCircleItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
+    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
     /* rotation: a target noun repeats in this section only
        once the whole target pool has been used */
     if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
@@ -682,6 +691,7 @@ function makeBuilderItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
+    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
     if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
     var ds = distractorsFor(C, levelId, filled.sentence, filled.target, rng, ctx);
     if (ds.length < 2) continue;
@@ -867,30 +877,51 @@ function parseCustomSentences(C, text) {
   return items.slice(0, 150);
 }
 
+/* Check a buyer-typed sentence against a level: returns the
+   words that are NEITHER bank/sight/name words at that level
+   NOR decodable with the level's graphemes. An empty list
+   means the sentence is honest at that level; a non-empty
+   list means the book must not silently claim it is
+   decodable there. */
+function sentenceLevelCheck(C, levelId, sentence) {
+  var allowed = allowedWordSet(C, levelId);
+  var bad = [];
+  sentenceWords(sentence).forEach(function (w) {
+    var lw = w.toLowerCase();
+    if (allowed[lw]) return;
+    if (lw.length >= 2 && validateCustomWord(C, levelId, lw).ok) return;
+    if (bad.indexOf(lw) === -1) bad.push(lw);
+  });
+  return bad;
+}
+
 /* Turn parsed own-sentences into circle strips. When the buyer
    picked a picture, it is the correct one; distractors are
    auto-drawn from the same category, never using a word that
    appears in the sentence. Without a picture, the first bank
    noun found in the sentence becomes the target. A buyer's
    own uploaded picture for a word (customPics) replaces its
-   emoji here too. */
-function makeCustomItems(C, parsed, rng, customPics, packId, variantSel) {
+   emoji here too. Targets, distractors and the decodability
+   check all use the BOOK's level (levelId) — not Level 8. */
+function makeCustomItems(C, parsed, rng, customPics, packId, variantSel, levelId) {
+  var bookLevel = levelId || 8;
   function picOf(n) { return picFor(C, packId, n, customPics, variantSel); }
   var items = [];
   parsed.forEach(function (p) {
+    var warnWords = sentenceLevelCheck(C, bookLevel, p.sentence);
     var target = p.noun;
     if (!target) {
-      var found = nounsInSentence(C, 8, p.sentence);
+      var found = nounsInSentence(C, bookLevel, p.sentence);
       if (found.length) target = found[0];
     }
-    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     var inSentence = {};
     sentenceWords(p.sentence).forEach(function (w) { inSentence[w.toLowerCase()] = true; });
     var targetPic = picOf(target);
-    var pool = C.phsCumulative(8).nouns.filter(function (n) {
+    var pool = C.phsCumulative(bookLevel).nouns.filter(function (n) {
       return n.c === target.c && n.w !== target.w && !inSentence[n.w] && picOf(n) !== targetPic;
     });
-    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     /* two distractors whose pictures also differ from
        each other — a strip never shows one picture twice */
     var shuffledPool = shuffle(pool, rng);
@@ -902,9 +933,9 @@ function makeCustomItems(C, parsed, rng, customPics, packId, variantSel) {
       seenPics[picOf(shuffledPool[di])] = true;
       ds.push(shuffledPool[di]);
     }
-    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     items.push({
-      type: 'circle', sentence: p.sentence, custom: true,
+      type: 'circle', sentence: p.sentence, custom: true, warnWords: warnWords,
       correct: { w: target.w, e: targetPic },
       options: shuffle([target].concat(ds), rng).map(function (n) { return { w: n.w, e: picOf(n) }; })
     });
@@ -1456,7 +1487,7 @@ function buildBookData(cfg, C) {
 
   /* own sentences */
   if (cfg.customText && String(cfg.customText).trim()) {
-    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants);
+    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants, cfg.level);
     if (custom.length) {
       var circleSection = null;
       sections.forEach(function (s) { if (s.activity.id === 'circle') circleSection = s; });
@@ -1620,7 +1651,7 @@ var PhonicsEngine = {
   graphemeInventory: graphemeInventory, segmentWord: segmentWord,
   validateCustomWord: validateCustomWord,
   contentWithCustomWords: contentWithCustomWords, customDecoMap: customDecoMap,
-  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems,
+  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems, sentenceLevelCheck: sentenceLevelCheck,
   buildBookData: buildBookData, finalizeBookData: finalizeBookData, deriveAnswerKeys: deriveAnswerKeys,
   emojiClusters: emojiClusters, arrangeCircleItems: arrangeCircleItems,
   balanceCircleAnswerSlots: balanceCircleAnswerSlots,

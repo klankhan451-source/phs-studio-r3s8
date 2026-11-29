@@ -218,6 +218,11 @@ function bookCss(design, opts) {
   '.cov-hero-stage { margin-top: 6mm; border-radius: ' + (d.radius + 6) + 'px; background: ' + (d.heroBg || 'transparent') + '; padding: 7mm 4mm 5mm; display: flex; align-items: flex-end; justify-content: center; gap: 6mm; min-height: 58mm; box-sizing: border-box; }' +
   '.cov-hero-main { font-size: 64pt; line-height: 1.1; }' +
   '.cov-hero-side { font-size: 40pt; line-height: 1.1; }' +
+  /* when the hero art is the book's own picture art (SVG/img)
+     instead of emoji text, size the images to fill the stage */
+  '.cov-hero-main img { height: 40mm; width: auto; }' +
+  '.cov-hero-side img { height: 28mm; width: auto; }' +
+  '.cov-hero-stage:has(img) { align-items: center; }' +
   '.cov-prodline { font-size: 8.5pt; letter-spacing: 2px; opacity: .85; margin-top: 1.5mm; }' +
   /* back-cover staircase: the 8 levels as rising steps */
   '.back-stairs { display: flex; align-items: flex-end; justify-content: center; gap: 2mm; margin-top: 2mm; }' +
@@ -305,7 +310,7 @@ function bookCss(design, opts) {
   '.tr-item { margin-bottom: 6mm; }' +
   '.tr-ruled { position: relative; height: 15mm; border-top: 1.4px solid #8bb8d8; border-bottom: 1.4px solid #d88a8a; margin-top: 2.5mm; }' +
   '.tr-ruled::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.4px dashed #b9c8d4; }' +
-  '.tr-text { position: relative; z-index: 1; display: inline-block; background: #ffffff; font-size: 20pt; line-height: 15mm; color: #c4c4c4; letter-spacing: .5px; padding-left: 2mm; padding-right: 2mm; white-space: nowrap; overflow: hidden; }' +
+  '.tr-text { position: relative; z-index: 1; display: inline-block; font-family: "Comic Neue", "Comic Sans MS", "Chalkboard SE", ' + d.cellFont + '; font-size: 20pt; line-height: 15mm; color: #b9b9b9; letter-spacing: .5px; padding-left: 2mm; padding-right: 2mm; white-space: nowrap; overflow: hidden; }' +
   '.tr-label { font-size: 10pt; opacity: .7; }' +
   /* comprehension */
   '.comp-scene { text-align: center; font-size: 40pt; letter-spacing: 6px; margin: 2mm 0 4mm; }' +
@@ -578,6 +583,21 @@ function coverPage(data, opts, design) {
   var heroHtml = hero.map(function (e, i) {
     return '<span class="' + (i === 0 ? 'cov-hero-main' : 'cov-hero-side') + '">' + esc(e) + '</span>';
   }).join('');
+  /* Hero art = the book's OWN first Read & Circle target
+     pictures (real words from this level, same art style as
+     inside the book) — not random design emojis that may
+     have nothing to do with the level's words. */
+  var heroPics = [];
+  (data.sections || []).forEach(function (s) {
+    if (s.activity && s.activity.id === 'circle') {
+      s.items.forEach(function (it) { if (it.correct && it.correct.e) heroPics.push(it.correct.e); });
+    }
+  });
+  if (heroPics.length >= 3) {
+    heroHtml = heroPics.slice(0, 4).map(function (e, i) {
+      return '<span class="' + (i === 0 ? 'cov-hero-main' : 'cov-hero-side') + '">' + picHtml(e) + '</span>';
+    }).join('');
+  }
   var seriesPill = (opts && opts.seriesIndex && opts.seriesTotal)
     ? '<span class="cov-pill alt">BOOK ' + opts.seriesIndex + ' OF ' + opts.seriesTotal + '</span>' : '';
   return '<div class="bk-page bk-cover">' +
@@ -591,15 +611,11 @@ function coverPage(data, opts, design) {
     '<div class="cov-subtitle">Phonics • Sounds • First Words</div>' +
     '<div class="cov-pills cov-badges"><span class="cov-pill dec">✓ 100% DECODABLE</span>' +
     '<span class="cov-pill dec">✓ ANSWER KEYS INSIDE</span>' + seriesPill + '</div>' +
-    '<div><span class="cov-belongs">This book belongs to: <b>' +
-    (data.childName ? esc(data.childName) : '____________') + '</b></span></div>' +
     '<div class="cov-hero-stage">' + heroHtml + '</div>' +
-    '<div class="cov-inside"><h3>What’s inside</h3><ul>' + insideListItems(data) + '</ul></div>' +
-    (tiles ? '<div class="cov-tiles">' + tiles + '</div>' : '') +
     '<div class="cov-footband">' + esc(design.tagline || 'Read · Circle · Grow') +
     ' — every sentence uses only this level’s sounds and focus words' +
     '<div class="cov-bizline">' + esc(opts.business || 'Songlap Deals') + '</div>' +
-    '<div class="cov-prodline">★ PHONICSSTRIP STUDIO PRO ★</div></div>' +
+    '</div>' +
     '<div class="cov-band cov-band-bottom"></div>' +
     '</div>';
 }
@@ -611,7 +627,7 @@ function belongsToPage(data, opts, design) {
     '<div class="belong-name">' + esc(data.childName || '') + '</div>' +
     '<p>My reading level: <b>' + esc(data.levelName) + '</b></p>' +
     '<p style="margin-top:4mm">When I finish this book, I can read every word in it — because every sentence uses only the sounds I have learned!</p>' +
-    '<div class="front-small">Created with PhonicsStrip Studio Pro · © ' + esc(opts.business || 'Songlap Deals') + '. ' +
+    '<div class="front-small">© ' + esc(opts.business || 'Songlap Deals') + '. ' +
     'The finished books made with this tool may be sold; the tool itself must never be shared or resold.</div>' +
     '</div></div>';
 }
@@ -741,9 +757,11 @@ function backCoverPage(data, opts) {
     '<div class="back-cert-note">★ Finish this book to earn the Super Reader Certificate inside!</div>' +
     '<div class="back-thanks">Happy reading!</div>' +
     '<div class="back-biz">' + esc(opts.business || 'Songlap Deals') + '</div>' +
-    barcodeHtml(data) +
-    '<div class="back-copy">Created with PhonicsStrip Studio Pro · © ' + esc(opts.business || 'Songlap Deals') + '. ' +
-    'The finished books made with this tool may be sold by the buyer; the tool itself must never be shared or resold. This credit line must stay on the book.' +
+    /* No fake barcode: Amazon KDP stamps the real ISBN
+       barcode in the bottom-right of the back cover, so
+       that area stays completely clear. */
+    '<div class="back-copy">© ' + esc(opts.business || 'Songlap Deals') + '. ' +
+    'The finished books made with this tool may be sold by the buyer; the tool itself must never be shared or resold.' +
     (data.pack === 'illustrated'
       ? ' Picture artwork: Noto Emoji (Apache License 2.0, Google) · Twemoji (CC BY 4.0, Twitter) · Fluent Emoji (MIT, Microsoft).'
       : '') +
