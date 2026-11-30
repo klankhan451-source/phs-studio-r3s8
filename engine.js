@@ -119,36 +119,6 @@ function picCandidates(C, pack, noun) {
   return out;
 }
 
-/* Canonical picture for a word: ONE illustration family
-   for the whole book — Twemoji first (the flattest, most
-   consistent of the three open sets), then Noto, then
-   Fluent — with hand-picked exceptions where another set's
-   picture is unmistakably clearer for a young child (jam:
-   the Fluent jar reads as a jam jar, not an empty glass;
-   bug: the Noto caterpillar is naturally green, while
-   Twemoji's is purple). No rotation across sets between
-   books: mixing Noto/Twemoji/Fluent in one book is the
-   single biggest "looks generated" tell (Gemini, ChatGPT
-   and KDP-seller research all agree). */
-var PHS_PIC_EXCEPTION = { jam: 'jam_3.svg', bug: 'bug_1.svg' };
-function canonicalLibPic(C, noun) {
-  var lib = (C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || [];
-  if (!lib.length) return null;
-  var ex = PHS_PIC_EXCEPTION[noun.w];
-  if (ex) {
-    for (var i = 0; i < lib.length; i++) {
-      if (lib[i].src.indexOf(ex) !== -1) return lib[i].src;
-    }
-  }
-  var order = ['twemoji', 'noto', 'fluent'];
-  for (var o = 0; o < order.length; o++) {
-    for (var j = 0; j < lib.length; j++) {
-      if (lib[j].via === order[o]) return lib[j].src;
-    }
-  }
-  return lib[0].src;
-}
-
 function picFor(C, packId, noun, customPics, variantSel) {
   if (!noun) return '';
   if (customPics && customPics[noun.w]) return customPics[noun.w];
@@ -171,7 +141,7 @@ function picFor(C, packId, noun, customPics, variantSel) {
         return 'assets/storybook/' + noun.w + '.png';
       }
       if (lib.length) {
-        return canonicalLibPic(C, noun);
+        return lib[((idx % lib.length) + lib.length) % lib.length].src;
       }
       if (C.PHS_STORYBOOK && C.PHS_STORYBOOK[noun.w]) {
         return 'assets/storybook/' + noun.w + '.png';
@@ -181,11 +151,7 @@ function picFor(C, packId, noun, customPics, variantSel) {
     } else {
       var cands = picCandidates(C, pack, noun);
       if (cands.length) {
-        /* the storybook pack's own original art stays first;
-           library pictures always resolve to the canonical
-           one-family variant, never a rotated mix */
-        if (cands[0].indexOf('storybook') !== -1) return cands[0];
-        return canonicalLibPic(C, noun) || cands[0];
+        return cands[((idx % cands.length) + cands.length) % cands.length];
       }
     }
   }
@@ -468,7 +434,15 @@ function verbUse(C, template, slot, fills) {
    intransitive verbs never take an object, "to the
    {place}" needs a movement verb, a noun never verbs
    itself — "The rain can rain"). Verbs with no frame entry
-   are left alone (the frames cover the whole bank). */
+   are left alone (the frames cover the whole bank).
+   Fix round 3 adds: adjective fit judged per noun where a
+   class is too coarse ("The crab was thick", "Tim is
+   soft"), preposition-aware place fit ("The hat is in the
+   mat", "The grass is on the grass"), verb object/subject
+   noun lists ("pat the jam", "dab the tag", "The crab can
+   wag"), and the rideable-noun rule for the baked-in
+   template "{name} can go on the {noun}" ("Fred can go on
+   the clock"). */
 function semanticCheck(C, levelId, template, fills) {
   if (!fills) return true;
   var frames = C.PHS_VERB_FRAMES || {};
@@ -490,7 +464,7 @@ function semanticCheck(C, levelId, template, fills) {
      still wrong. Same subject resolution as the emotion
      rule; the content module owns the fit table. */
   if (fills.adj && C.PHS_ADJ_FIT && C.PHS_ADJ_FIT[fills.adj] && C.phsAdjFit) {
-    var adjOk = function (noun) { return !!noun && C.phsAdjFit(fills.adj, nounClassOf(C, noun)); };
+    var adjOk = function (noun) { return !!noun && C.phsAdjFit(fills.adj, nounClassOf(C, noun), noun.w); };
     var asubj = adjectiveSubject(template, fills);
     if (asubj === 'both') {
       if (!adjOk(fills.noun) || !adjOk(fills.noun2)) return false;
@@ -502,16 +476,30 @@ function semanticCheck(C, levelId, template, fills) {
       if (!adjOk(asubj)) return false;
     }
   }
-  /* place fit (fix round 2): a noun resting on / in a
-     place must physically fit it — no bus on a tent, no
-     log up on a tent, no wax on a net. Covers the on / in
+  /* place fit (fix round 2, preposition-aware in round 3):
+     a noun resting on / in a place must physically fit it
+     — no bus on a tent, no wax on a net, no hat IN a flat
+     mat, no noun on itself. The preposition is read from
+     the template, so "on" demands a surface and "in"
+     demands a container or area. Covers the on / in
      templates at every level, including "There is a
      {noun} in the {place}" and "{nounPl} are in the
      {place}"; motion ("to the {place}") and "at the
      {place}" are the verb frames' business, not this. */
-  if (fills.place && C.phsPlaceFit && / (on|in) the \{place\}/.test(template)) {
-    var psubj = fills.noun || fills.nounPl;
-    if (psubj && !C.phsPlaceFit(psubj, fills.place)) return false;
+  if (fills.place && C.phsPlaceFit) {
+    var placeMatch = / (on|in) the \{place\}/.exec(template);
+    if (placeMatch) {
+      var psubj = fills.noun || fills.nounPl;
+      if (psubj && !C.phsPlaceFit(psubj, fills.place, placeMatch[1])) return false;
+    }
+  }
+  /* rideable nouns (fix round 3): the baked-in template
+     "{name} can go on the {noun}" names no {verb} slot, so
+     the verb frames never see it — a child can go on a bus,
+     a log or a slide, never on a clock or a cub. */
+  if (fills.noun && template.indexOf('go on the {noun}') !== -1) {
+    if (nounClassOf(C, fills.noun) !== 'transport' &&
+        ['log', 'slide', 'sled'].indexOf(fills.noun.w) === -1) return false;
   }
   var okAll = true;
   [['{verb}', fills.verb], ['{verb2}', fills.verb2]].forEach(function (pair) {
@@ -522,8 +510,18 @@ function semanticCheck(C, levelId, template, fills) {
     if (!use) return;
     if (use.subjectNoun && use.subjectNoun.w === pair[1]) { okAll = false; return; }
     if (!classAllowed(frame.s, use.subjectClass)) { okAll = false; return; }
+    /* verb noun lists (fix round 3): a class can say
+       "animals wag", but only tailed animals really do —
+       and only dogs and foxes bark. */
+    var subjList = C.PHS_VERB_SUBJECT_NOUNS && C.PHS_VERB_SUBJECT_NOUNS[pair[1]];
+    if (subjList && use.subjectNoun && subjList.indexOf(use.subjectNoun.w) === -1) { okAll = false; return; }
     if (use.object) {
       if (!frame.o || !classAllowed(frame.o, use.objectClass)) okAll = false;
+      /* you can pat an animal, but not a rat; you can dab
+         jam, but not a tag — the object noun lists narrow
+         the frame's classes for the pickiest verbs. */
+      var objList = C.PHS_VERB_OBJECT_NOUNS && C.PHS_VERB_OBJECT_NOUNS[pair[1]];
+      if (objList && objList.indexOf(use.object.w) === -1) okAll = false;
     } else {
       if (!frame.i) okAll = false;
       else if (use.motion && !frame.m) okAll = false;
@@ -680,21 +678,12 @@ function commitPictureItem(ctx, filled, pics) {
   (pics || []).forEach(function (p) { ctx.picUse[p] = (ctx.picUse[p] || 0) + 1; });
 }
 
-/* Words that must never be the PICTURE TARGET of a strip:
-   their pictures cannot be identified reliably by a child —
-   "garden" renders as a single sunflower in the emoji pack,
-   and "morning" (a time, pictured as a sunrise) is ambiguous
-   against sun/cloud pictures. They still appear inside
-   sentences; they just never carry a picture question. */
-var PHS_NO_PICTURE_TARGET = { garden: true, morning: true };
-
 /* Read & Circle strip: { type:'circle', sentence, correct:{w,e},
    options: [3 noun objects shuffled] } */
 function makeCircleItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
-    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
     /* rotation: a target noun repeats in this section only
        once the whole target pool has been used */
     if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
@@ -725,7 +714,6 @@ function makeBuilderItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
-    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
     if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
     var ds = distractorsFor(C, levelId, filled.sentence, filled.target, rng, ctx);
     if (ds.length < 2) continue;
@@ -800,7 +788,7 @@ function makeCompItem(C, levelId, rng, usedSet, ctx) {
       if ((C.PHS_EMOTION_ADJS || []).indexOf(a) !== -1 &&
           !C.phsIsAnimateClass(nounClassOf(C, noun))) return false;
       if (C.PHS_ADJ_FIT && C.PHS_ADJ_FIT[a] && C.phsAdjFit &&
-          !C.phsAdjFit(a, nounClassOf(C, noun))) return false;
+          !C.phsAdjFit(a, nounClassOf(C, noun), noun.w)) return false;
       return true;
     });
     if (!adjPool.length) continue;
@@ -809,15 +797,22 @@ function makeCompItem(C, levelId, rng, usedSet, ctx) {
     var s2, place = null;
     if (levelId >= 2) {
       /* the passage's place must physically fit its noun
-         (fix round 2) — the comprehension builder writes
-         its on/in sentence directly, so it applies the
-         same phsPlaceFit rule the semantic check uses */
-      var fitPlaces = C.phsPlaceFit
-        ? cum.places.filter(function (p) { return C.phsPlaceFit(noun, p); })
-        : cum.places;
-      place = pick(rng, fitPlaces.length ? fitPlaces : cum.places);
-      s2 = 'The ' + noun.w + ' is on the ' + place + '.';
-      if (rng() < 0.5) s2 = 'The ' + noun.w + ' is in the ' + place + '.';
+         FOR THE PREPOSITION PRINTED (fix round 2 applied
+         the fit; round 3 made the fit preposition-aware):
+         choose the preposition first, keep only places the
+         noun can rest on / in accordingly, and retry the
+         whole item when neither preposition fits anywhere —
+         never fall back to an unfit place. */
+      var preps = rng() < 0.5 ? ['on', 'in'] : ['in', 'on'];
+      var fitPlaces = [];
+      for (var pi = 0; pi < preps.length && !fitPlaces.length; pi++) {
+        fitPlaces = C.phsPlaceFit
+          ? cum.places.filter(function (p) { return C.phsPlaceFit(noun, p, preps[pi]); })
+          : cum.places;
+        if (fitPlaces.length) place = pick(rng, fitPlaces);
+      }
+      if (!place) continue;
+      s2 = 'The ' + noun.w + ' is ' + preps[pi - 1] + ' the ' + place + '.';
     } else {
       s2 = 'The ' + noun.w + ' is ' + adj + '.';
     }
@@ -911,51 +906,30 @@ function parseCustomSentences(C, text) {
   return items.slice(0, 150);
 }
 
-/* Check a buyer-typed sentence against a level: returns the
-   words that are NEITHER bank/sight/name words at that level
-   NOR decodable with the level's graphemes. An empty list
-   means the sentence is honest at that level; a non-empty
-   list means the book must not silently claim it is
-   decodable there. */
-function sentenceLevelCheck(C, levelId, sentence) {
-  var allowed = allowedWordSet(C, levelId);
-  var bad = [];
-  sentenceWords(sentence).forEach(function (w) {
-    var lw = w.toLowerCase();
-    if (allowed[lw]) return;
-    if (lw.length >= 2 && validateCustomWord(C, levelId, lw).ok) return;
-    if (bad.indexOf(lw) === -1) bad.push(lw);
-  });
-  return bad;
-}
-
 /* Turn parsed own-sentences into circle strips. When the buyer
    picked a picture, it is the correct one; distractors are
    auto-drawn from the same category, never using a word that
    appears in the sentence. Without a picture, the first bank
    noun found in the sentence becomes the target. A buyer's
    own uploaded picture for a word (customPics) replaces its
-   emoji here too. Targets, distractors and the decodability
-   check all use the BOOK's level (levelId) — not Level 8. */
-function makeCustomItems(C, parsed, rng, customPics, packId, variantSel, levelId) {
-  var bookLevel = levelId || 8;
+   emoji here too. */
+function makeCustomItems(C, parsed, rng, customPics, packId, variantSel) {
   function picOf(n) { return picFor(C, packId, n, customPics, variantSel); }
   var items = [];
   parsed.forEach(function (p) {
-    var warnWords = sentenceLevelCheck(C, bookLevel, p.sentence);
     var target = p.noun;
     if (!target) {
-      var found = nounsInSentence(C, bookLevel, p.sentence);
+      var found = nounsInSentence(C, 8, p.sentence);
       if (found.length) target = found[0];
     }
-    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
+    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
     var inSentence = {};
     sentenceWords(p.sentence).forEach(function (w) { inSentence[w.toLowerCase()] = true; });
     var targetPic = picOf(target);
-    var pool = C.phsCumulative(bookLevel).nouns.filter(function (n) {
+    var pool = C.phsCumulative(8).nouns.filter(function (n) {
       return n.c === target.c && n.w !== target.w && !inSentence[n.w] && picOf(n) !== targetPic;
     });
-    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
+    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
     /* two distractors whose pictures also differ from
        each other — a strip never shows one picture twice */
     var shuffledPool = shuffle(pool, rng);
@@ -967,9 +941,9 @@ function makeCustomItems(C, parsed, rng, customPics, packId, variantSel, levelId
       seenPics[picOf(shuffledPool[di])] = true;
       ds.push(shuffledPool[di]);
     }
-    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
+    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
     items.push({
-      type: 'circle', sentence: p.sentence, custom: true, warnWords: warnWords,
+      type: 'circle', sentence: p.sentence, custom: true,
       correct: { w: target.w, e: targetPic },
       options: shuffle([target].concat(ds), rng).map(function (n) { return { w: n.w, e: picOf(n) }; })
     });
@@ -1521,7 +1495,7 @@ function buildBookData(cfg, C) {
 
   /* own sentences */
   if (cfg.customText && String(cfg.customText).trim()) {
-    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants, cfg.level);
+    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants);
     if (custom.length) {
       var circleSection = null;
       sections.forEach(function (s) { if (s.activity.id === 'circle') circleSection = s; });
@@ -1685,7 +1659,7 @@ var PhonicsEngine = {
   graphemeInventory: graphemeInventory, segmentWord: segmentWord,
   validateCustomWord: validateCustomWord,
   contentWithCustomWords: contentWithCustomWords, customDecoMap: customDecoMap,
-  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems, sentenceLevelCheck: sentenceLevelCheck,
+  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems,
   buildBookData: buildBookData, finalizeBookData: finalizeBookData, deriveAnswerKeys: deriveAnswerKeys,
   emojiClusters: emojiClusters, arrangeCircleItems: arrangeCircleItems,
   balanceCircleAnswerSlots: balanceCircleAnswerSlots,
