@@ -1143,137 +1143,141 @@ if (typeof module !== 'undefined' && module.exports) {
     if (line) lines.push(line);
     return lines;
   }
-  /* Front cover PNG, drawn on canvas. It mirrors the
-     PRINTED cover (v3) zone by zone — credential band ·
-     sticker title card · benefit line · hero stage with
-     the book's OWN word pictures · ONE callout badge ·
-     brand footband — so the PNG and the printed cover
-     agree. (Canvas cannot reproduce the printed cover's
-     layered gradient background, so the paper is a flat
-     tint of the design's page colour.) There is no corner
-     badge any more: the level lives in the full-width
-     credential band, so the title can never overlap it. */
+  /* Front cover PNG, drawn on canvas — a flat-colour
+     mirror of the printed cover (solid credential band ·
+     solid-fill title with hard ink shadow · ONE hero
+     scene · scalloped badge · benefit + author on the
+     hill) in the built book's design scene colours. The
+     hero scene (the design's mascot + anchor-word letter
+     tiles) is the tool's own SVG, rasterised. Canvas
+     cannot reproduce the printed cover's layered CSS
+     gradients, so the sky is a flat tint of the design's
+     page colour and the band uses the scene's solid band
+     colour. */
   function doPng() {
     if (!builtBook || !draft) return;
     var d = builtBook.design, opts = builtBook.opts;
-    var acc = opts.inkSaver
-      ? { band: '#111111', main: '#111111', pop: '#bbbbbb', cream: '#ffffff' }
-      : D.phsLevelAccent(draft.level);
+    var scene = BK.sceneFor(d, opts);
+    var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
-    var sy = H / 2200;
     var totalItems = draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0);
-    /* hero art = the book's own first Read & Circle target
-       pictures, exactly like the printed cover */
-    var heroPics = [];
-    draft.sections.forEach(function (s) {
-      if (s.activity && s.activity.id === 'circle') {
-        s.items.forEach(function (it) { if (it.correct && it.correct.e) heroPics.push(it.correct.e); });
-      }
-    });
-    if (heroPics.length < 3) {
-      heroPics = (d.hero && d.hero.length ? d.hero : [d.motif || '📚']).slice();
-    }
-    /* at most 3 on the canvas stage (hero + one flank each
-       side) — a 4th would overlap its neighbour */
-    heroPics = heroPics.slice(0, 3);
-    /* preload any picture files; emoji stay text */
-    var jobs = heroPics.map(function (e) {
-      if (!isAssetPath(e) && !isDataUrl(e)) return Promise.resolve(null);
-      return new Promise(function (res) {
-        var img = new Image();
-        img.onload = function () { res(img); };
-        img.onerror = function () { res(null); };
-        img.src = e;
-      });
-    });
-    Promise.all(jobs).then(function (imgs) {
+    var heroSvg = BK.smHeroSvg(draft.level, d).replace('<svg', '<svg width="1320" height="800"');
+    var heroImg = new Image();
+    heroImg.onload = function () { paint(heroImg); };
+    heroImg.onerror = function () { paint(null); };
+    heroImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(heroSvg);
+    function paint(hero) {
       var canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
       var ctx = canvas.getContext('2d');
+      /* flat sky (COVER-BRIEF3: no dot grids on covers) */
       ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
-      ctx.textAlign = 'center';
-      /* patterned bands, top and bottom (flat colour) */
-      ctx.fillStyle = d.headerBg;
-      ctx.fillRect(0, 0, W, 84);
-      ctx.fillRect(0, H - 84, W, 84);
-      ctx.fillStyle = d.accent;
-      ctx.fillRect(0, 84, W, 14);
-      ctx.fillRect(0, H - 98, W, 14);
-      var y = 140 * sy;
-      /* credential band — the level lives here now */
-      ctx.fillStyle = acc.band;
-      roundRect(ctx, 90, y, W - 180, 88, 44); ctx.fill();
-      ctx.fillStyle = acc.cream;
-      ctx.font = '700 42px ' + D.PHS_LETTER_FONT;
-      var cred = 'LEVEL ' + draft.level + '  •  ' +
-        String(draft.levelName).split('·')[1].trim().toUpperCase() + '  •  AGES 4–7';
-      ctx.fillText(cred, W / 2, y + 58);
-      y += 88 + 56 * sy;
-      /* sticker title card: cream paper, thick band border,
-         hard offset shadow in the level's pop colour */
-      ctx.font = '700 116px Fredoka, "Trebuchet MS", sans-serif';
-      var lines = wrapLines(ctx, draft.title, W - 380);
-      var cardH = lines.length * 130 + 84;
-      ctx.fillStyle = acc.pop;
-      roundRect(ctx, 130 + 16, y + 16, W - 260, cardH, 30); ctx.fill();
-      ctx.fillStyle = acc.cream;
-      roundRect(ctx, 130, y, W - 260, cardH, 30); ctx.fill();
-      ctx.lineWidth = 12; ctx.strokeStyle = acc.band;
-      roundRect(ctx, 130, y, W - 260, cardH, 30); ctx.stroke();
-      ctx.fillStyle = acc.band;
-      var ty = y + 108;
-      lines.forEach(function (ln) { ctx.fillText(ln, W / 2, ty); ty += 130; });
-      y += cardH + 84 * sy;
-      /* benefit line */
-      ctx.font = '700 54px ' + D.PHS_LETTER_FONT;
-      ctx.fillStyle = d.cellText;
-      ctx.fillText('Read • Trace • Build • Draw • Understand', W / 2, y);
-      y += 70 * sy;
-      /* hero stage: soft ground ellipse + the book's own
-         pictures (first is the hero, the rest flank it) */
-      var heroH = 560 * sy;
-      ctx.fillStyle = d.accent;
-      ctx.globalAlpha = 0.16;
+      /* rolling hill (two ridges, like the printed cover) */
+      ctx.fillStyle = scene.hillEdge;
       ctx.beginPath();
-      ctx.ellipse(W / 2, y + heroH * 0.72, 620, 180 * sy, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      function drawHero(e, img, cx, h, maxW) {
-        if (img) {
-          var w = h * (img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1);
-          if (w > maxW) { h = h * maxW / w; w = maxW; }
-          ctx.drawImage(img, cx - w / 2, y + heroH - h, w, h);
-        } else {
-          ctx.font = Math.round(h * 0.82) + 'px "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-          ctx.fillText(e, cx, y + heroH - h * 0.08);
-        }
-      }
-      var order = [0, 1, 2].filter(function (i) { return i < heroPics.length; });
-      /* sides first, hero last (drawn on top, centre) */
-      order.slice(1).forEach(function (hi, k) {
-        var side = k % 2 === 0 ? -1 : 1;
-        drawHero(heroPics[hi], imgs[hi], W / 2 + side * 480, 350 * sy, 400);
+      ctx.moveTo(0, H * 0.70);
+      ctx.bezierCurveTo(W * 0.25, H * 0.645, W * 0.5, H * 0.735, W * 0.75, H * 0.685);
+      ctx.bezierCurveTo(W * 0.88, H * 0.66, W * 0.95, H * 0.675, W, H * 0.665);
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = scene.hill;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.735);
+      ctx.bezierCurveTo(W * 0.25, H * 0.685, W * 0.5, H * 0.765, W * 0.75, H * 0.72);
+      ctx.bezierCurveTo(W * 0.88, H * 0.70, W * 0.95, H * 0.71, W, H * 0.70);
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+      /* credential band (flat fallback for patterned bands) */
+      ctx.fillStyle = scene.band.indexOf('gradient') === -1 ? scene.band : d.headerBg;
+      ctx.fillRect(0, 0, W, 118);
+      ctx.font = '800 47px "Nunito", "Andika", sans-serif';
+      var segs = [
+        ['LEVEL ' + draft.level + '  ', scene.bandText], ['|  ', 'rgba(255,255,255,.55)'],
+        [snd.band + '  ', scene.bandHi], ['|  ', 'rgba(255,255,255,.55)'],
+        ['AGES 4–7', scene.bandText]
+      ];
+      var tw = segs.reduce(function (a, s) { return a + ctx.measureText(s[0]).width; }, 0);
+      var cx = (W - tw) / 2;
+      ctx.textAlign = 'left';
+      segs.forEach(function (s) {
+        ctx.fillStyle = s[1];
+        ctx.fillText(s[0], cx, 77);
+        cx += ctx.measureText(s[0]).width;
       });
-      if (order.length) drawHero(heroPics[0], imgs[0], W / 2, heroH, 640);
-      y += heroH + 78 * sy;
-      /* ONE callout badge */
-      var callout = '★ ' + totalItems + ' Activities • Answer Key Included';
-      ctx.font = '700 50px ' + D.PHS_LETTER_FONT;
-      var cw = ctx.measureText(callout).width + 120;
-      ctx.fillStyle = acc.main;
-      roundRect(ctx, W / 2 - cw / 2, y, cw, 94, 47); ctx.fill();
-      ctx.lineWidth = 7; ctx.strokeStyle = acc.band;
-      roundRect(ctx, W / 2 - cw / 2, y, cw, 94, 47); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(callout, W / 2, y + 63);
-      /* brand footband */
-      ctx.fillStyle = d.headerBg;
-      roundRect(ctx, 150, H - 320 * sy, W - 300, 112, 18); ctx.fill();
-      ctx.fillStyle = d.headerText;
-      ctx.font = '44px ' + D.PHS_LETTER_FONT;
-      ctx.fillText((d.tagline || 'Read · Circle · Grow') + ' — every sentence uses only this level’s sounds', W / 2, H - 320 * sy + 72);
-      ctx.fillStyle = d.cellText;
-      ctx.font = '700 44px ' + D.PHS_LETTER_FONT;
-      ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 130 * sy);
+      ctx.textAlign = 'center';
+      /* title (COVER-BRIEF3): solid fill + hard offset
+         shadow in the ink colour — NO thick white outline;
+         a hairline ink edge only on near-white fills */
+      function titleLine(txt, size, fill, y, shadowOp) {
+        ctx.font = '700 ' + size + 'px Fredoka, "Trebuchet MS", sans-serif';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = shadowOp;
+        ctx.fillStyle = scene.titleShadow || d.headerBg;
+        ctx.fillText(txt, W / 2 + 7, y + 8);
+        ctx.globalAlpha = 1;
+        var n = parseInt(String(fill || '#000').replace('#', ''), 16);
+        var lum = isNaN(n) ? 0 : (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+        if (lum > 0.8) {
+          ctx.strokeStyle = scene.titleShadow || '#162B4D';
+          ctx.lineWidth = 3;
+          ctx.strokeText(txt, W / 2, y);
+        }
+        ctx.fillStyle = fill;
+        ctx.fillText(txt, W / 2, y);
+      }
+      var words = String(draft.title || '').trim().split(/\s+/);
+      var pi = -1;
+      words.forEach(function (w, i) { if (pi < 0 && w.toLowerCase() === 'phonics') pi = i; });
+      var y = 308;
+      if (pi > 0) { titleLine(words.slice(0, pi).join(' '), 128, scene.titleA, y, 0.3); y += 218; }
+      if (pi >= 0) { titleLine(words[pi].toUpperCase(), 250, scene.titleB, y, 0.9); y += 168; }
+      else { titleLine(words.join(' ').toUpperCase(), 180, scene.titleB, y, 0.9); y += 168; }
+      if (pi >= 0 && pi < words.length - 1) { titleLine(words.slice(pi + 1).join(' '), 148, scene.titleA, y, 0.3); y += 62; }
+      /* subtitle */
+      ctx.font = '800 58px "Nunito", "Andika", sans-serif';
+      ctx.fillStyle = scene.titleA;
+      ctx.fillText('Read, Trace & Build Words — Decodable ' + snd.dash + ' Practice', W / 2, y + 62);
+      /* hero scene */
+      if (hero) ctx.drawImage(hero, 125, 986, 1450, 879);
+      /* the ONE badge: tilted SCALLOPED seal (shallow
+         points + round joins on an ink scallop), tucked
+         at the hero's top-right corner; giant count, then
+         FUN ACTIVITIES, then "+ Answer Key" as a sub-pill */
+      ctx.save();
+      ctx.translate(W - 282, 1022);
+      ctx.rotate(-6 * Math.PI / 180);
+      function scallop(rO, rI) {
+        ctx.beginPath();
+        for (var i = 0; i < 24; i++) {
+          var r = i % 2 ? rI : rO, a = Math.PI * i / 12 - Math.PI / 2;
+          var px = r * Math.cos(a), py = r * Math.sin(a);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+      ctx.lineJoin = 'round';
+      scallop(174, 158); ctx.fillStyle = '#162B4D'; ctx.fill();
+      scallop(164, 149); ctx.fillStyle = scene.badge; ctx.fill();
+      ctx.lineWidth = 14; ctx.strokeStyle = scene.badge; ctx.stroke();
+      ctx.fillStyle = scene.badgeNum;
+      ctx.font = '700 118px Fredoka, "Trebuchet MS", sans-serif';
+      ctx.fillText(String(totalItems), 0, 0);
+      ctx.fillStyle = scene.badgeText;
+      ctx.font = '800 29px "Nunito", "Andika", sans-serif';
+      ctx.fillText('FUN ACTIVITIES', 0, 48);
+      ctx.font = '800 26px "Nunito", "Andika", sans-serif';
+      var pillW = ctx.measureText('+ Answer Key').width + 30;
+      ctx.fillStyle = scene.badgeText;
+      ctx.beginPath();
+      ctx.roundRect(-pillW / 2, 62, pillW, 40, 20);
+      ctx.fill();
+      ctx.fillStyle = scene.badge;
+      ctx.fillText('+ Answer Key', 0, 92);
+      ctx.restore();
+      /* benefit + author on the hill */
+      ctx.fillStyle = scene.benefitInk;
+      ctx.font = '800 56px "Nunito", "Andika", sans-serif';
+      ctx.fillText('Every sentence uses ONLY Level ' + draft.level + ' sounds — zero guessing!', W / 2, H - 218);
+      ctx.font = '700 52px "Nunito", "Andika", sans-serif';
+      ctx.fillText('By ' + (opts.business || 'Songlap Deals'), W / 2, H - 126);
       canvas.toBlob(function (blob) {
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1281,7 +1285,7 @@ if (typeof module !== 'undefined' && module.exports) {
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
       }, 'image/png');
-    });
+    }
   }
 
   /* ================= visual card selectors ================= */
@@ -1619,90 +1623,103 @@ if (typeof module !== 'undefined' && module.exports) {
     }, 'image/png');
   }
 
-  /* Back cover PNG: a canvas rendering of the back cover's
-     facts (what's inside, the 8-level staircase with this
-     level lit, barcode box with the book ID) in the built
-     book's design colours — for marketplace listing images. */
+  /* Back cover PNG: a canvas rendering of the v4 back
+     cover (headline · What's Inside cards · bonus strip ·
+     series + author note · clear barcode zone) in the
+     built book's design colours — for marketplace listing
+     images. The barcode zone is drawn as a plain white
+     keep-clear box, exactly as printed. */
   function doBackPng() {
     if (!builtBook || !draft) return;
     var d = builtBook.design, opts = builtBook.opts;
+    var scene = BK.sceneFor(d, opts);
+    var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
     var canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext('2d');
     ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = d.cardBg;
-    roundRect(ctx, 70, 70, W - 140, H - 140, 26); ctx.fill();
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 8;
-    roundRect(ctx, 70, 70, W - 140, H - 140, 26); ctx.stroke();
+    /* top strip in the band colour */
+    ctx.fillStyle = scene.band.indexOf('gradient') === -1 ? scene.band : d.headerBg;
+    ctx.fillRect(0, 0, W, 26);
     ctx.textAlign = 'center';
+    /* headline, with the level's sound in the pop colour */
+    ctx.font = '700 88px Fredoka, "Trebuchet MS", sans-serif';
     ctx.fillStyle = d.headerBg;
-    ctx.font = 'bold 74px ' + d.headerFont;
-    /* per-level back-cover words (the built book's blurb) —
-       no beginner wording on advanced books */
-    var blurb = draft.blurb || { head: 'A gentle first step into reading', body: '' };
-    wrapLines(ctx, blurb.head, W - 360).forEach(function (ln, i) {
-      ctx.fillText(ln, W / 2, 250 + i * 86);
-    });
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
-    var y = 470;
-    var blurbText = String(blurb.body || '').replace(/<[^>]+>/g, '');
-    blurbText = blurbText.charAt(0).toUpperCase() + blurbText.slice(1);
-    wrapLines(ctx, blurbText, W - 380)
-      .forEach(function (ln) { ctx.fillText(ln, W / 2, y); y += 56; });
-    y += 30;
-    ctx.font = 'bold 50px ' + d.headerFont;
-    ctx.fillStyle = d.headerBg;
-    ctx.fillText('What’s inside this book', W / 2, y); y += 70;
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
+    ctx.fillText('Help Your Child Master', W / 2, 208);
+    var l2a = snd.dash, l2b = ' Reading —';
+    var wA = ctx.measureText(l2a).width, wB = ctx.measureText(l2b).width;
+    var x0 = (W - wA - wB) / 2;
     ctx.textAlign = 'left';
+    ctx.fillStyle = d.accent;
+    ctx.fillText(l2a, x0, 312);
+    ctx.fillStyle = d.headerBg;
+    ctx.fillText(l2b, x0 + wA, 312);
+    ctx.textAlign = 'center';
+    ctx.fillText('Without Frustration!', W / 2, 416);
+    /* subhead */
+    ctx.font = '400 46px "Nunito", "Andika", sans-serif';
+    ctx.fillStyle = '#162B4D';
+    wrapLines(ctx, 'Designed for ages 4–7, this workbook builds real reading confidence step by step — one sound at a time.', W - 360)
+      .forEach(function (ln, i) { ctx.fillText(ln, W / 2, 492 + i * 58); });
+    /* What's Inside cards, 2 × 3 */
+    var byId = {};
+    draft.sections.forEach(function (s) { byId[s.activity.id] = s; });
+    var cardData = [];
+    BK.SM_CARD_ORDER.forEach(function (id) {
+      if (!byId[id]) return;
+      var c = BK.SM_CARD_COPY[id];
+      cardData.push({ icon: BK.ACT_ICONS[id] || '⭐', t: c.t, line: c.line(snd) });
+    });
     draft.sections.forEach(function (s) {
-      ctx.fillText('✓  ' + s.activity.name + ' — ' + s.items.length + (s.items.length === 1 ? ' activity' : ' activities'), 300, y);
-      y += 58;
+      if (BK.SM_CARD_ORDER.indexOf(s.activity.id) !== -1) return;
+      cardData.push({ icon: BK.ACT_ICONS[s.activity.id] || '⭐', t: s.activity.name, line: s.items.length + ' activities in this book' });
+    });
+    var cw = 735, ch = 218, gap = 30, gx = (W - (cw * 2 + gap)) / 2, gy = 620;
+    cardData.slice(0, 6).forEach(function (c, i) {
+      var x = gx + (i % 2) * (cw + gap), yy = gy + Math.floor(i / 2) * (ch + gap);
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, x, yy, cw, ch, 26); ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#162B4D';
+      roundRect(ctx, x, yy, cw, ch, 26); ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.font = '64px "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.fillText(c.icon, x + 34, yy + 96);
+      ctx.fillStyle = '#162B4D';
+      ctx.font = '600 53px Fredoka, "Trebuchet MS", sans-serif';
+      ctx.fillText(c.t, x + 128, yy + 84);
+      ctx.font = '400 39px "Nunito", "Andika", sans-serif';
+      ctx.fillStyle = '#3c546e';
+      wrapLines(ctx, c.line, cw - 160).slice(0, 2).forEach(function (ln, j) {
+        ctx.fillText(ln, x + 128, yy + 140 + j * 48);
+      });
     });
     ctx.textAlign = 'center';
-    y += 36;
-    ctx.font = 'bold 50px ' + d.headerFont;
+    /* bonus strip */
+    var by = gy + 3 * (ch + gap) + 26;
+    ctx.fillStyle = scene.badge;
+    roundRect(ctx, 100, by, W - 200, 118, 24); ctx.fill();
+    ctx.fillStyle = scene.badgeText;
+    ctx.font = '800 41px "Nunito", "Andika", sans-serif';
+    ctx.fillText('★ Adventure Progress Tracker  •  ★ Completion Certificate  •  ★ Full Answer Key Included', W / 2, by + 76);
+    /* bottom-left: series + author note */
+    var author = opts.business || 'Songlap Deals';
+    ctx.textAlign = 'left';
     ctx.fillStyle = d.headerBg;
-    ctx.fillText('Collect all 8 levels', W / 2, y); y += 40;
-    /* staircase */
-    var sw = 150, gap = 18, totalW = 8 * sw + 7 * gap, x0 = (W - totalW) / 2, baseY = y + 300;
-    for (var i = 0; i < 8; i++) {
-      var hgt = 60 + i * 34, x = x0 + i * (sw + gap), cur = (i + 1) === draft.level;
-      ctx.fillStyle = cur ? d.headerBg : d.cellBg;
-      roundRect(ctx, x, baseY - hgt, sw, hgt, 10); ctx.fill();
-      ctx.strokeStyle = d.headerBg; ctx.lineWidth = 4;
-      roundRect(ctx, x, baseY - hgt, sw, hgt, 10); ctx.stroke();
-      ctx.fillStyle = cur ? d.headerText : d.headerBg;
-      ctx.font = 'bold 40px ' + d.cellFont;
-      ctx.fillText('L' + (i + 1), x + sw / 2, baseY - 16);
-    }
-    y = baseY + 90;
-    ctx.font = '46px ' + d.headerFont;
-    ctx.fillStyle = d.headerBg;
-    ctx.fillText('★ Finish this book to earn the Super Reader Certificate inside!', W / 2, y); y += 80;
-    ctx.font = '44px ' + d.cellFont;
-    ctx.fillText('Happy reading!', W / 2, y); y += 90;
-    /* barcode box */
+    ctx.font = '800 42px "Nunito", "Andika", sans-serif';
+    ctx.fillText('LEVEL ' + draft.level + ' OF THE EARLY PHONICS SERIES', 100, H - 348);
+    ctx.fillStyle = '#162B4D';
+    ctx.font = '400 40px "Nunito", "Andika", sans-serif';
+    wrapLines(ctx, author + ' creates structured, kid-friendly workbooks that make early reading feel like a game — every page a small win your child can finish and feel proud of.', 920)
+      .slice(0, 4).forEach(function (ln, i) { ctx.fillText(ln, 100, H - 282 + i * 54); });
+    /* bottom-right: completely clear barcode zone */
     ctx.fillStyle = '#ffffff';
-    roundRect(ctx, W / 2 - 300, y, 600, 300, 8); ctx.fill();
-    ctx.strokeStyle = '#999999'; ctx.lineWidth = 3;
-    roundRect(ctx, W / 2 - 300, y, 600, 300, 8); ctx.stroke();
-    ctx.fillStyle = '#1a1a1a';
-    var seedStr = String(draft.id || 'PHONICS'), bx = W / 2 - 240;
-    for (var b = 0; b < 34; b++) {
-      var code = seedStr.charCodeAt(b % seedStr.length) + b * 7;
-      var bw2 = [5, 9, 14][code % 3];
-      ctx.fillRect(bx, y + 50, bw2, 150);
-      bx += bw2 + 6;
-    }
-    ctx.font = '34px ' + d.cellFont;
-    ctx.fillText(draft.id, W / 2, y + 258);
-    ctx.fillStyle = d.cellText;
-    ctx.font = '38px ' + d.cellFont;
-    ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 130);
+    ctx.fillRect(W - 100 - 450, H - 420, 450, 290);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#cccccc';
+    ctx.strokeRect(W - 100 - 450, H - 420, 450, 290);
+    /* bottom hill band */
+    ctx.fillStyle = scene.hill;
+    ctx.fillRect(0, H - 30, W, 30);
     downloadCanvas(canvas, 'phonicsstrip-back-cover-' + draft.id + '.png');
   }
 
@@ -1876,7 +1893,7 @@ if (typeof module !== 'undefined' && module.exports) {
       levelLine: draft ? draft.levelName : 'Level 1 · Short A',
       totalItems: draft ? draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0) : 0,
       insideList: inside,
-      blurb: 'Every sentence in this book is 100% decodable: only this level’s sounds plus the focus words. The three pictures on each strip come from the same group, so young readers read the words — not guess.'
+      blurb: 'Every sentence in this book uses only this level’s sounds plus the focus words — so young readers read the words, never guess. The three pictures on each strip come from the same group, so the words do the work, not the pictures.'
     };
   }
 
@@ -2154,7 +2171,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateLevelChrome();
     renderLevelCards();
     renderPackCards();
-    $('design-select').value = st.designId || 'bohorainbow';
+    $('design-select').value = st.designId || 'meadowcat';
     $('trim-select').value = st.trim || 'letter';
     $('in-business').value = st.business || 'Songlap Deals';
     $('cover-on').checked = st.cover !== false;
@@ -2235,7 +2252,7 @@ if (typeof module !== 'undefined' && module.exports) {
       opt.value = d.id; opt.textContent = d.name;
       dSel.appendChild(opt);
     });
-    dSel.value = 'bohorainbow';
+    dSel.value = 'meadowcat';
     var pSel = $('pack-select');
     C.PHS_PICTURE_PACKS.forEach(function (p) {
       var opt = document.createElement('option');
