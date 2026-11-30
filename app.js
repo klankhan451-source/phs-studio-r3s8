@@ -56,7 +56,7 @@ if (typeof module !== 'undefined' && module.exports) {
   var C = typeof PHS_LEVELS !== 'undefined'
     ? { PHS_LEVELS: PHS_LEVELS, PHS_SEQUENCES: PHS_SEQUENCES, PHS_ACTIVITIES: PHS_ACTIVITIES, phsLevelById: phsLevelById, phsActivityById: phsActivityById, phsCumulative: phsCumulative, PHS_PICTURE_PACKS: PHS_PICTURE_PACKS, phsPicturePackById: phsPicturePackById, PHS_PIC_LIB: typeof PHS_PIC_LIB !== 'undefined' ? PHS_PIC_LIB : {}, PHS_STORYBOOK: typeof PHS_STORYBOOK !== 'undefined' ? PHS_STORYBOOK : {}, PHS_EMOTION_ADJS: PHS_EMOTION_ADJS, PHS_MASS_NOUNS: PHS_MASS_NOUNS, PHS_PLURAL_NOUNS: PHS_PLURAL_NOUNS, PHS_VERB_FRAMES: PHS_VERB_FRAMES, phsNounClass: phsNounClass, phsIsAnimateClass: phsIsAnimateClass, PHS_ADJ_FIT: PHS_ADJ_FIT, phsAdjFit: phsAdjFit, phsPlaceFit: phsPlaceFit, phsSoundList: phsSoundList, PHS_LEVEL_BLURBS: PHS_LEVEL_BLURBS, phsLevelBlurb: phsLevelBlurb }
     : require('./content.js');
-  var D = typeof PHS_DESIGNS !== 'undefined' ? { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById } : require('./designs.js');
+  var D = typeof PHS_DESIGNS !== 'undefined' ? { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById, PHS_LETTER_FONT: PHS_LETTER_FONT, PHS_DISPLAY_FONT: PHS_DISPLAY_FONT, PHS_LEVEL_ACCENTS: PHS_LEVEL_ACCENTS, phsLevelAccent: phsLevelAccent } : require('./designs.js');
   var E = typeof PhonicsEngine !== 'undefined' ? PhonicsEngine : require('./engine.js');
   var BK = typeof PhonicsBook !== 'undefined' ? PhonicsBook : require('./book.js');
 
@@ -192,6 +192,12 @@ if (typeof module !== 'undefined' && module.exports) {
   /* what the main Print button prints: the document the
      preview is currently showing (single book or series) */
   var currentPrint = null;
+  /* the current single book WITHOUT its cover pages —
+     what the "Interior PDF" button prints for KDP */
+  var currentInterior = null;
+  /* buyer toggle (Print-Check panel): append the
+     "Great Job!" pad page when the page count is odd */
+  var padPageOn = false;
   /* combined series document after a Series Builder build:
      { html, css, pageCount, title } */
   var seriesDoc = null;
@@ -571,7 +577,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildDirty = true;
     builtBook = null;
     currentPrint = null;
+    currentInterior = null;
     $('print-btn').disabled = true;
+    $('print-interior-btn').disabled = true;
     $('png-btn').disabled = true;
     if ($('m-print-btn')) { $('m-print-btn').disabled = true; $('m-png-btn').disabled = true; }
     if ($('lk-backpng-btn')) { $('lk-backpng-btn').disabled = true; $('lk-samplepng-btn').disabled = true; }
@@ -838,6 +846,7 @@ if (typeof module !== 'undefined' && module.exports) {
       density: $('density-select').value,
       rowStyle: $('rowstyle-select').value,
       markStyle: $('markstyle-select').value,
+      padPage: padPageOn,
       business: $('in-business').value || 'Songlap Deals'
     };
   }
@@ -900,8 +909,10 @@ if (typeof module !== 'undefined' && module.exports) {
       $('book-style').textContent = BK.bookCss(opts.design, opts);
       builtBook = { book: book, opts: opts, design: opts.design };
       currentPrint = { html: book.html, css: BK.bookCss(opts.design, opts) };
+      currentInterior = { html: book.interiorHtml, css: currentPrint.css };
       renderPreview(book.html, opts);
       $('print-btn').disabled = false;
+      $('print-interior-btn').disabled = false;
       $('png-btn').disabled = false;
       $('m-print-btn').disabled = false;
       $('m-png-btn').disabled = false;
@@ -945,9 +956,10 @@ if (typeof module !== 'undefined' && module.exports) {
     box.innerHTML = '<div class="pv-viewport"><div class="pv-scale">' + html + '</div></div>';
     preview.pages = Array.prototype.slice.call(box.querySelectorAll('.bk-page'));
     /* pages render at their true print size (trim minus
-       margins) and are then SCALED to fit — never reflowed */
+       the gutter + outside margins) and are then SCALED
+       to fit — never reflowed */
     var T = BK.TRIMS[opts.trim] || BK.TRIMS.letter;
-    var wmm = (T.wmm - 20) + 'mm';
+    var wmm = BK.contentWidthMm(opts.trim) + 'mm';
     preview.pages.forEach(function (p) { p.style.width = wmm; });
     preview.page = 0;
     box.dataset.mode = $('pv-mode').value || 'single';
@@ -1101,6 +1113,14 @@ if (typeof module !== 'undefined' && module.exports) {
     printDocument(currentPrint.html, currentPrint.css);
   }
 
+  /* KDP interior export: the same book with NO cover
+     pages — KDP takes the interior and the wrap cover as
+     two separate files. */
+  function doPrintInterior() {
+    if (!currentInterior) return;
+    printDocument(currentInterior.html, currentInterior.css);
+  }
+
   /* Front cover PNG, drawn on canvas (same approach as our
      other tools): 8.5in wide at 200dpi. */
   function roundRect(ctx, x, y, w, h, r) {
@@ -1123,94 +1143,145 @@ if (typeof module !== 'undefined' && module.exports) {
     if (line) lines.push(line);
     return lines;
   }
-  /* PNG export follows the same master cover template as
-     the printed cover (series pill · corner level badge ·
-     big title · subtitle · belongs-to ribbon · hero row ·
-     brand footband). Canvas cannot reproduce the printed
-     cover's layered gradients or the what's-inside card, so
-     those two stay print-only. */
+  /* Front cover PNG, drawn on canvas. It mirrors the
+     PRINTED cover (v3) zone by zone — credential band ·
+     sticker title card · benefit line · hero stage with
+     the book's OWN word pictures · ONE callout badge ·
+     brand footband — so the PNG and the printed cover
+     agree. (Canvas cannot reproduce the printed cover's
+     layered gradient background, so the paper is a flat
+     tint of the design's page colour.) There is no corner
+     badge any more: the level lives in the full-width
+     credential band, so the title can never overlap it. */
   function doPng() {
     if (!builtBook || !draft) return;
     var d = builtBook.design, opts = builtBook.opts;
+    var acc = opts.inkSaver
+      ? { band: '#111111', main: '#111111', pop: '#bbbbbb', cream: '#ffffff' }
+      : D.phsLevelAccent(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
-    var canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    var ctx = canvas.getContext('2d');
-    ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = d.cardBg;
-    roundRect(ctx, 60, 60, W - 120, H - 120, 26); ctx.fill();
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 10;
-    roundRect(ctx, 60, 60, W - 120, H - 120, 26); ctx.stroke();
-    ctx.lineWidth = 3;
-    roundRect(ctx, 85, 85, W - 170, H - 170, 20); ctx.stroke();
-    ctx.textAlign = 'center';
-    /* series pill */
-    ctx.fillStyle = d.headerBg;
-    var badge = 'EARLY READER SERIES';
-    ctx.font = '600 38px Arial';
-    var bw = ctx.measureText(badge).width + 100;
-    roundRect(ctx, W / 2 - bw / 2, 140, bw, 80, 40); ctx.fill();
-    ctx.fillStyle = d.headerText;
-    ctx.fillText(badge, W / 2, 193);
-    /* corner level badge */
-    ctx.fillStyle = d.accent;
-    roundRect(ctx, W - 500, 250, 380, 118, 20); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 40px ' + d.headerFont;
-    ctx.fillText(draft.levelName, W - 310, 300);
-    ctx.font = '30px Arial';
-    ctx.fillText('AGES 4–7', W - 310, 345);
-    /* title — the largest element */
-    ctx.fillStyle = d.headerBg === '#ffffff' ? d.cellText : d.headerBg;
-    ctx.font = 'bold 112px ' + d.headerFont;
-    var lines = wrapLines(ctx, draft.title, W - 340);
-    var y = 330;
-    lines.forEach(function (ln) { ctx.fillText(ln, W / 2, y); y += 126; });
-    ctx.font = '48px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
-    ctx.fillText(draft.patterns, W / 2, y + 6); y += 84;
-    ctx.font = '600 54px ' + d.cellFont;
-    ctx.fillStyle = d.accent;
-    ctx.fillText('Phonics • Sounds • First Words', W / 2, y); y += 78;
-    ctx.font = 'bold 40px ' + d.cellFont;
-    ctx.fillText('✓ 100% DECODABLE · ✓ ANSWER KEYS INSIDE', W / 2, y); y += 96;
-    /* belongs-to ribbon */
-    var belongs = 'This book belongs to: ' + (draft.childName || '____________');
-    ctx.font = '52px ' + d.cellFont;
-    var rw = ctx.measureText(belongs).width + 110;
-    ctx.fillStyle = d.accent;
-    roundRect(ctx, W / 2 - rw / 2, y - 58, rw, 92, 46); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(belongs, W / 2, y + 6); y += 130;
-    /* hero stage: soft ground ellipse + the design's hero row */
-    ctx.fillStyle = d.accent;
-    ctx.globalAlpha = 0.16;
-    ctx.beginPath();
-    ctx.ellipse(W / 2, y + 210, 560, 190, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    var hero = (d.hero && d.hero.length ? d.hero : [d.motif || '📚']);
-    ctx.font = '190px "Segoe UI Emoji", sans-serif';
-    ctx.fillText(hero[0], W / 2, y + 240);
-    if (hero.length > 1) {
-      ctx.font = '120px "Segoe UI Emoji", sans-serif';
-      ctx.fillText(hero.slice(1).join('  '), W / 2, y + 400);
+    var sy = H / 2200;
+    var totalItems = draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0);
+    /* hero art = the book's own first Read & Circle target
+       pictures, exactly like the printed cover */
+    var heroPics = [];
+    draft.sections.forEach(function (s) {
+      if (s.activity && s.activity.id === 'circle') {
+        s.items.forEach(function (it) { if (it.correct && it.correct.e) heroPics.push(it.correct.e); });
+      }
+    });
+    if (heroPics.length < 3) {
+      heroPics = (d.hero && d.hero.length ? d.hero : [d.motif || '📚']).slice();
     }
-    /* brand footband */
-    ctx.fillStyle = d.headerBg;
-    roundRect(ctx, 150, H - 330, W - 300, 118, 18); ctx.fill();
-    ctx.fillStyle = d.headerText;
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillText((d.tagline || 'Read · Circle · Grow') + ' — PhonicsStrip Studio Pro', W / 2, H - 256);
-    ctx.fillStyle = d.cellText;
-    ctx.font = '40px ' + d.cellFont;
-    ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 140);
-    canvas.toBlob(function (blob) {
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'phonicsstrip-front-cover-' + draft.id + '.png';
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-    }, 'image/png');
+    /* at most 3 on the canvas stage (hero + one flank each
+       side) — a 4th would overlap its neighbour */
+    heroPics = heroPics.slice(0, 3);
+    /* preload any picture files; emoji stay text */
+    var jobs = heroPics.map(function (e) {
+      if (!isAssetPath(e) && !isDataUrl(e)) return Promise.resolve(null);
+      return new Promise(function (res) {
+        var img = new Image();
+        img.onload = function () { res(img); };
+        img.onerror = function () { res(null); };
+        img.src = e;
+      });
+    });
+    Promise.all(jobs).then(function (imgs) {
+      var canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center';
+      /* patterned bands, top and bottom (flat colour) */
+      ctx.fillStyle = d.headerBg;
+      ctx.fillRect(0, 0, W, 84);
+      ctx.fillRect(0, H - 84, W, 84);
+      ctx.fillStyle = d.accent;
+      ctx.fillRect(0, 84, W, 14);
+      ctx.fillRect(0, H - 98, W, 14);
+      var y = 140 * sy;
+      /* credential band — the level lives here now */
+      ctx.fillStyle = acc.band;
+      roundRect(ctx, 90, y, W - 180, 88, 44); ctx.fill();
+      ctx.fillStyle = acc.cream;
+      ctx.font = '700 42px ' + D.PHS_LETTER_FONT;
+      var cred = 'LEVEL ' + draft.level + '  •  ' +
+        String(draft.levelName).split('·')[1].trim().toUpperCase() + '  •  AGES 4–7';
+      ctx.fillText(cred, W / 2, y + 58);
+      y += 88 + 56 * sy;
+      /* sticker title card: cream paper, thick band border,
+         hard offset shadow in the level's pop colour */
+      ctx.font = '700 116px Fredoka, "Trebuchet MS", sans-serif';
+      var lines = wrapLines(ctx, draft.title, W - 380);
+      var cardH = lines.length * 130 + 84;
+      ctx.fillStyle = acc.pop;
+      roundRect(ctx, 130 + 16, y + 16, W - 260, cardH, 30); ctx.fill();
+      ctx.fillStyle = acc.cream;
+      roundRect(ctx, 130, y, W - 260, cardH, 30); ctx.fill();
+      ctx.lineWidth = 12; ctx.strokeStyle = acc.band;
+      roundRect(ctx, 130, y, W - 260, cardH, 30); ctx.stroke();
+      ctx.fillStyle = acc.band;
+      var ty = y + 108;
+      lines.forEach(function (ln) { ctx.fillText(ln, W / 2, ty); ty += 130; });
+      y += cardH + 84 * sy;
+      /* benefit line */
+      ctx.font = '700 54px ' + D.PHS_LETTER_FONT;
+      ctx.fillStyle = d.cellText;
+      ctx.fillText('Read • Trace • Build • Draw • Understand', W / 2, y);
+      y += 70 * sy;
+      /* hero stage: soft ground ellipse + the book's own
+         pictures (first is the hero, the rest flank it) */
+      var heroH = 560 * sy;
+      ctx.fillStyle = d.accent;
+      ctx.globalAlpha = 0.16;
+      ctx.beginPath();
+      ctx.ellipse(W / 2, y + heroH * 0.72, 620, 180 * sy, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      function drawHero(e, img, cx, h, maxW) {
+        if (img) {
+          var w = h * (img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1);
+          if (w > maxW) { h = h * maxW / w; w = maxW; }
+          ctx.drawImage(img, cx - w / 2, y + heroH - h, w, h);
+        } else {
+          ctx.font = Math.round(h * 0.82) + 'px "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+          ctx.fillText(e, cx, y + heroH - h * 0.08);
+        }
+      }
+      var order = [0, 1, 2].filter(function (i) { return i < heroPics.length; });
+      /* sides first, hero last (drawn on top, centre) */
+      order.slice(1).forEach(function (hi, k) {
+        var side = k % 2 === 0 ? -1 : 1;
+        drawHero(heroPics[hi], imgs[hi], W / 2 + side * 480, 350 * sy, 400);
+      });
+      if (order.length) drawHero(heroPics[0], imgs[0], W / 2, heroH, 640);
+      y += heroH + 78 * sy;
+      /* ONE callout badge */
+      var callout = '★ ' + totalItems + ' Activities • Answer Key Included';
+      ctx.font = '700 50px ' + D.PHS_LETTER_FONT;
+      var cw = ctx.measureText(callout).width + 120;
+      ctx.fillStyle = acc.main;
+      roundRect(ctx, W / 2 - cw / 2, y, cw, 94, 47); ctx.fill();
+      ctx.lineWidth = 7; ctx.strokeStyle = acc.band;
+      roundRect(ctx, W / 2 - cw / 2, y, cw, 94, 47); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(callout, W / 2, y + 63);
+      /* brand footband */
+      ctx.fillStyle = d.headerBg;
+      roundRect(ctx, 150, H - 320 * sy, W - 300, 112, 18); ctx.fill();
+      ctx.fillStyle = d.headerText;
+      ctx.font = '44px ' + D.PHS_LETTER_FONT;
+      ctx.fillText((d.tagline || 'Read · Circle · Grow') + ' — every sentence uses only this level’s sounds', W / 2, H - 320 * sy + 72);
+      ctx.fillStyle = d.cellText;
+      ctx.font = '700 44px ' + D.PHS_LETTER_FONT;
+      ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 130 * sy);
+      canvas.toBlob(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'phonicsstrip-front-cover-' + draft.id + '.png';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }, 'image/png');
+    });
   }
 
   /* ================= visual card selectors ================= */
@@ -1803,6 +1874,7 @@ if (typeof module !== 'undefined' && module.exports) {
       author: $('wrap-author').value || 'Songlap Deals',
       level: draft ? draft.level : 1,
       levelLine: draft ? draft.levelName : 'Level 1 · Short A',
+      totalItems: draft ? draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0) : 0,
       insideList: inside,
       blurb: 'Every sentence in this book is 100% decodable: only this level’s sounds plus the focus words. The three pictures on each strip come from the same group, so young readers read the words — not guess.'
     };
@@ -1833,6 +1905,14 @@ if (typeof module !== 'undefined' && module.exports) {
       BK.wrapCoverCss(wrapBuilt.design, wrapBuilt.dims));
   }
 
+  function syncPadBtn() {
+    var btn = $('pc-pad-btn');
+    if (!btn) return;
+    btn.textContent = padPageOn
+      ? '✓ “Great Job!” pad page is ON (added when the count is odd)'
+      : 'Add a “Great Job!” pad page (makes the page count even)';
+  }
+
   /* ================= print check ================= */
 
   /* The live Print-Check panel: page count vs the KDP
@@ -1855,6 +1935,43 @@ if (typeof module !== 'undefined' && module.exports) {
         ? ' — enough for an Amazon KDP paperback (24 pages or more).'
         : ' — Amazon KDP paperbacks need at least 24 pages. Add ' + (24 - pages) + ' more pages: raise the “How many” numbers on the Build tab.') +
       '</span></div>';
+    /* even page counts: KDP binds paperbacks from an even
+       count — an odd count gets a blank page added by KDP
+       itself, in a place the buyer cannot control */
+    if (pages % 2 === 1) {
+      rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Odd page count.</b> ' +
+        'KDP adds a blank page at the end of an odd-count book. ' +
+        (padPageOn
+          ? 'Your “Great Job!” pad page is ON — press Generate and it fills that page with a celebration page instead.'
+          : 'Turn on the “Great Job!” pad page below and it fills that page with a celebration page instead of a blank.') +
+        '</span></div>';
+    } else {
+      rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span><b>Even page count</b> — exactly what a KDP paperback wants' +
+        (padPageOn ? ' (the pad page only joins in when the count would be odd)' : '') + '.</span></div>';
+    }
+    /* per-page overflow: measure the built preview pages
+       against the trim's printable height — a page taller
+       than its frame would spill in print */
+    if (builtBook && preview.pages.length) {
+      var limitPx = BK.contentHeightMm(opts.trim) * (96 / 25.4);
+      var over = [];
+      preview.pages.forEach(function (p, i) {
+        if (p.offsetHeight > limitPx + 6) over.push(i + 1);
+      });
+      if (over.length) {
+        rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Page overflow:</b> preview page' +
+          (over.length === 1 ? '' : 's') + ' ' + over.join(', ') + ' run(s) taller than the printable area and could spill in print. ' +
+          'Lower the “How many” numbers a little, or pick the “Roomy” strip size.</span></div>';
+      } else {
+        rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span><b>No page overflows</b> — every page fits its printable area.</span></div>';
+      }
+    }
+    /* Chrome print-dialog guide: the settings that make
+       the browser PDF come out at true size with the
+       cover colours intact and no browser furniture */
+    rows += '<div class="pc-row pc-info"><span class="pc-ic">i</span><span><b>When the print window opens, use:</b> ' +
+      'Destination <b>“Save as PDF”</b> · Margins <b>“None”</b> · Scale <b>100%</b> · ' +
+      '<b>tick</b> “Background graphics” · <b>untick</b> “Headers and footers”.</span></div>';
     var T = BK.TRIMS[opts.trim] || BK.TRIMS.letter;
     rows += '<div class="pc-row pc-info"><span class="pc-ic">i</span><span>Page size <b>' + T.label + '</b> · KDP cover paper: <b>' +
       (paper === 'cream' ? 'Cream' : 'White') + '</b> · the book’s folded edge (spine) would be <b>' + dims.spineIn.toFixed(2) + ' in</b> wide · whole cover ' +
@@ -2009,7 +2126,8 @@ if (typeof module !== 'undefined' && module.exports) {
       inkSaver: $('inksaver-on').checked, bw: $('bw-on').checked,
       theme: themeFilter,
       density: $('density-select').value, rowStyle: $('rowstyle-select').value,
-      markStyle: $('markstyle-select').value
+      markStyle: $('markstyle-select').value,
+      padPage: padPageOn
     };
   }
 
@@ -2046,6 +2164,8 @@ if (typeof module !== 'undefined' && module.exports) {
     $('density-select').value = st.density || 'comfortable';
     $('rowstyle-select').value = st.rowStyle || 'cards';
     $('markstyle-select').value = st.markStyle || 'circle';
+    padPageOn = !!st.padPage;
+    syncPadBtn();
     updateDesignChrome();
     draft = st.draft || null;
     /* A state saved AFTER the buyer changed selections but
@@ -2154,6 +2274,7 @@ if (typeof module !== 'undefined' && module.exports) {
        the silent flag */
     $('build-btn').addEventListener('click', function () { doBuild(); });
     $('print-btn').addEventListener('click', doPrint);
+    $('print-interior-btn').addEventListener('click', doPrintInterior);
     $('png-btn').addEventListener('click', doPng);
     ['wrap-pages', 'wrap-paper', 'wrap-trim'].forEach(function (id) {
       $(id).addEventListener('change', updateWrapDims);
@@ -2206,9 +2327,20 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     window.addEventListener('resize', layoutPreviewScale);
 
+    /* pad-page toggle (Print-Check panel) */
+    $('pc-pad-btn').addEventListener('click', function () {
+      padPageOn = !padPageOn;
+      syncPadBtn();
+      scheduleAutosave();
+      if (builtBook) {
+        $('build-status').textContent = 'Pad page ' + (padPageOn ? 'ON' : 'OFF') +
+          ' — press “Generate my book” to rebuild with the new page count.';
+      }
+      updatePrintCheck();
+    });
+
     /* print check -> wrap builder one-click sync */
-    $('pc-sync-btn').addEventListener('click', function () {
-      if (!draft) return;
+    $('pc-sync-btn').addEventListener('click', function () {      if (!draft) return;
       var pages = builtBook ? builtBook.book.pageCount : BK.estimatePageCount(draft, readBookOpts());
       $('wrap-pages').value = pages;
       updateWrapDims();

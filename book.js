@@ -57,15 +57,31 @@ var TRIMS = {
   a4: { w: '210mm', h: '297mm', label: 'A4', wmm: 210, hmm: 297, win: 8.27, hin: 11.69 },
   '8.5x10': { w: '8.5in', h: '10in', label: '8.5×10', wmm: 215.9, hmm: 254, win: 8.5, hin: 10 }
 };
-var PAGE_MARGIN_MM = 10;
+/* Print margins (mm): generous ergonomic margins for
+   little hands — top/bottom 0.5in, outside 0.45in, and a
+   0.6in gutter on the bound side. The @page rule puts the
+   gutter on the left for right-hand pages and the
+   :left rule mirrors it for left-hand pages; browsers
+   that ignore :left/:right simply use the base rule. */
+var PAGE_MARGIN = { top: 12.7, bottom: 12.7, gutter: 15.2, outside: 11.4 };
+function contentWidthMm(trim) {
+  var T = TRIMS[trim] || TRIMS.letter;
+  return Math.round((T.wmm - PAGE_MARGIN.gutter - PAGE_MARGIN.outside) * 10) / 10;
+}
+function contentHeightMm(trim) {
+  var T = TRIMS[trim] || TRIMS.letter;
+  return Math.round((T.hmm - PAGE_MARGIN.top - PAGE_MARGIN.bottom) * 10) / 10;
+}
 
 /* items per page by activity — conservative so a page never
    overflows its frame in print (checked for the shortest
-   trim, 8.5×10, as well as Letter/A4). The Compact density
-   packs one more strip-style item per page (its CSS also
-   tightens the strip spacing, so the page still fits). */
-var CAPACITY = { circle: 4, builder: 4, draw: 2, trace: 3, comp: 1, seq: 1, custom: 4 };
-var CAPACITY_COMPACT = { circle: 5, builder: 5, draw: 2, trace: 4, comp: 1, seq: 1, custom: 5 };
+   trim, 8.5×10, as well as Letter/A4) at the retail type
+   sizes (sentences 20pt, pictures ≥1.1in). The Compact
+   density packs one more strip-style item per page (its
+   CSS also tightens the strip spacing, so the page still
+   fits). */
+var CAPACITY = { circle: 3, builder: 4, draw: 2, trace: 3, comp: 1, seq: 1, custom: 3 };
+var CAPACITY_COMPACT = { circle: 4, builder: 4, draw: 2, trace: 4, comp: 1, seq: 1, custom: 4 };
 function capacityFor(type, density) {
   var table = density === 'compact' ? CAPACITY_COMPACT : CAPACITY;
   return table[type] || 4;
@@ -177,23 +193,32 @@ var LEVELS_SHORT = ['Short A', 'Short I & O', 'Short E & U', 'Digraphs', 'Blends
 function bookCss(design, opts) {
   var d = effectiveDesign(design, opts);
   var T = TRIMS[opts.trim] || TRIMS.letter;
-  var coverH = (T.hmm - 2 * PAGE_MARGIN_MM - 1.5).toFixed(1) + 'mm';
+  var coverH = (T.hmm - PAGE_MARGIN.top - PAGE_MARGIN.bottom - 1.5).toFixed(1) + 'mm';
   var bw = opts.bw ? '.bk-page .pic { filter: grayscale(1); }' : '';
+  var dispFont = (typeof PHS_DISPLAY_FONT !== 'undefined') ? PHS_DISPLAY_FONT : d.headerFont;
   return '' +
-  '@page { size: ' + T.w + ' ' + T.h + '; margin: ' + PAGE_MARGIN_MM + 'mm; }' +
+  '@page { size: ' + T.w + ' ' + T.h + '; margin: ' + PAGE_MARGIN.top + 'mm ' + PAGE_MARGIN.outside + 'mm ' + PAGE_MARGIN.bottom + 'mm ' + PAGE_MARGIN.gutter + 'mm; }' +
+  '@page :left { margin: ' + PAGE_MARGIN.top + 'mm ' + PAGE_MARGIN.gutter + 'mm ' + PAGE_MARGIN.bottom + 'mm ' + PAGE_MARGIN.outside + 'mm; }' +
   '.bk-page { page-break-after: always; break-after: page; font-family: ' + d.cellFont + '; color: ' + d.cellText + '; }' +
   '.bk-page:last-child { page-break-after: auto; break-after: auto; }' +
   bw +
-  /* shared bits */
+  /* shared bits — every activity page: a header row (level
+     pill + activity name + short friendly directive) and a
+     footer with self-check stars and the imprint line; the
+     page number badge is appended by buildBook. */
   '.pg-head { background: ' + d.headerBg + '; color: ' + d.headerText + '; font-family: ' + d.headerFont + '; border-radius: ' + (d.radius + 8) + 'px; padding: 3mm 5mm; margin-bottom: 4mm; }' +
+  '.pg-head .ph-row { display: flex; align-items: center; gap: 3mm; }' +
+  '.pg-head .ph-pill { flex: none; background: rgba(255,255,255,.22); border: 1.6px solid rgba(255,255,255,.65); color: inherit; font-family: ' + d.cellFont + '; font-size: 8.5pt; font-weight: bold; letter-spacing: 1.6px; padding: 1.4mm 3mm; border-radius: 999px; }' +
   '.pg-head .ph-title { font-size: 17pt; font-weight: bold; }' +
-  '.pg-head .ph-how { font-size: 10.5pt; opacity: .92; font-family: ' + d.cellFont + '; margin-top: 1mm; }' +
-  '.pg-foot { display: flex; justify-content: space-between; font-size: 8pt; opacity: .7; margin-top: 4mm; }' +
+  '.pg-head .ph-how { font-size: 12.5pt; opacity: .95; font-family: ' + d.cellFont + '; margin-top: 1.6mm; }' +
+  '.pg-foot { display: flex; justify-content: space-between; align-items: center; font-size: 9pt; opacity: .75; margin-top: 4mm; }' +
+  '.pg-foot .pf-stars { font-size: 11pt; letter-spacing: 2px; opacity: 1; }' +
   /* covers — full, rich, unique per design: layered
      designed background, patterned bands, hero cluster,
      framed title plate, badges, what's-inside card and a
      decorative tile row. No live strip preview. */
-  '.bk-cover { position: relative; text-align: center; height: ' + coverH + '; box-sizing: border-box; overflow: hidden; padding: 0 7mm; background: ' + d.coverBg + '; color: ' + d.coverText + '; }' +
+  '.bk-cover { position: relative; display: flex; flex-direction: column; text-align: center; height: ' + coverH + '; box-sizing: border-box; overflow: hidden; padding: 0 7mm; background: ' + d.coverBg + '; color: ' + d.coverText + '; }' +
+  '.bk-cover .cov-band-bottom { margin-top: auto; }' +
   /* master cover template (v2): series pill · corner level
      badge · big title · subtitle · belongs-to ribbon · ONE
      hero illustration stage · compact what's-inside · tiles
@@ -203,32 +228,35 @@ function bookCss(design, opts) {
      right, so it can NEVER overlap the centred series
      pill, whatever the design or trim (the old absolute
      badge overlapped the pill on the Dino cover). */
-  '.cov-toprow { display: flex; align-items: flex-start; justify-content: space-between; gap: 3mm; margin-top: 1mm; }' +
-  '.cov-toprow .cov-flex { flex: 1 1 0; }' +
-  '.cov-toprow .cov-badge-cell { flex: 1 1 0; text-align: right; }' +
-  '.cov-level-badge { display: inline-block; background: ' + d.headerBg + '; color: ' + d.headerText + '; border-radius: ' + d.radius + 'px; padding: 2.2mm 3.5mm; text-align: center; line-height: 1.3; }' +
-  '.cov-level-badge .clb-name { display: block; font-family: ' + d.headerFont + '; font-size: 10pt; font-weight: bold; }' +
-  '.cov-level-badge .clb-ages { display: block; font-size: 8pt; letter-spacing: 2px; }' +
-  '.bk-cover h1.cov-title { font-family: ' + d.headerFont + '; font-size: 34pt; margin: 4mm 0 1.5mm; color: ' + d.headerBg + '; line-height: 1.12; }' +
-  '.cov-patterns { font-size: 11pt; color: ' + d.cellText + '; }' +
-  '.cov-subtitle { font-size: 13pt; letter-spacing: 1.5px; margin-top: 2mm; color: ' + d.cellText + '; }' +
-  '.cov-badges { margin-top: 3.5mm; }' +
-  '.cov-belongs { display: inline-block; margin-top: 5mm; background: ' + d.accent + '; color: #ffffff; font-size: 12.5pt; padding: 2.6mm 7mm; border-radius: 999px; }' +
-  '.cov-belongs b { text-decoration: underline; }' +
-  '.cov-hero-stage { margin-top: 6mm; border-radius: ' + (d.radius + 6) + 'px; background: ' + (d.heroBg || 'transparent') + '; padding: 7mm 4mm 5mm; display: flex; align-items: flex-end; justify-content: center; gap: 6mm; min-height: 58mm; box-sizing: border-box; }' +
+  /* cover v3 — retail structure (ChatGPT + Gemini
+     consults): credential band coloured by LEVEL ·
+     sticker title card (Fredoka, hard offset shadow —
+     never a blur glow) · benefit line · ONE hero stage
+     with the book's own word pictures · ONE callout
+     badge · brand footband. Level accents arrive as
+     CSS variables set inline by coverPage, so every
+     design keeps its own background/bands identity. */
+  '.cov-cred { margin-top: 1mm; background: var(--acc-band, ' + d.headerBg + '); color: var(--acc-cream, #FFFDF7); font-family: ' + d.cellFont + '; font-size: 11.5pt; font-weight: bold; letter-spacing: 2.6px; padding: 2.8mm 4mm; border-radius: 999px; }' +
+  '.cov-cred .cred-dot { color: var(--acc-pop, ' + d.accent + '); }' +
+  '.cov-seriesrow { margin-top: 3mm; }' +
+  '.cov-title-card { background: var(--acc-cream, ' + d.cardBg + '); border: 1.2mm solid var(--acc-band, ' + d.headerBg + '); border-radius: 5mm; box-shadow: 2mm 2.2mm 0 var(--acc-pop, ' + d.accent + '); padding: 6mm 6mm 5mm; margin-top: 5mm; }' +
+  '.bk-cover h1.cov-title { font-family: ' + dispFont + '; font-weight: 700; font-size: 37pt; margin: 0; color: var(--acc-band, ' + d.headerBg + '); line-height: 1.14; letter-spacing: .2px; }' +
+  '.cov-benefit { margin-top: 5mm; font-family: ' + d.cellFont + '; font-size: 13.5pt; font-weight: bold; letter-spacing: 1.6px; color: ' + d.coverText + '; }' +
+  '.cov-benefit .ben-dot { color: var(--acc-main, ' + d.accent + '); }' +
+  '.cov-callout { display: inline-block; margin-top: 5mm; background: var(--acc-main, ' + d.accent + '); color: #ffffff; font-family: ' + d.cellFont + '; font-size: 12.5pt; font-weight: bold; letter-spacing: 1.2px; padding: 3mm 7mm; border-radius: 999px; border: .8mm solid var(--acc-band, ' + d.headerBg + '); }' +
+  '.cov-hero-stage { flex: 1 1 auto; margin-top: 5mm; border-radius: ' + (d.radius + 6) + 'px; background: ' + (d.heroBg || 'transparent') + '; padding: 7mm 4mm 5mm; display: flex; align-items: flex-end; justify-content: center; gap: 6mm; min-height: 66mm; box-sizing: border-box; }' +
   '.cov-hero-main { font-size: 64pt; line-height: 1.1; }' +
   '.cov-hero-side { font-size: 40pt; line-height: 1.1; }' +
   /* when the hero art is the book's own picture art (SVG/img)
      instead of emoji text, size the images to fill the stage */
-  '.cov-hero-main img { height: 40mm; width: auto; filter: saturate(.88) sepia(.10); }' +
-  '.cov-hero-side img { height: 28mm; width: auto; filter: saturate(.88) sepia(.10); }' +
+  '.cov-hero-main img { height: 46mm; width: auto; filter: saturate(.88) sepia(.10); }' +
+  '.cov-hero-side img { height: 32mm; width: auto; filter: saturate(.88) sepia(.10); }' +
   '.cov-hero-main, .cov-hero-side { background: radial-gradient(circle at 50% 55%, rgba(255,252,240,.8), rgba(255,252,240,0) 72%); border-radius: 50%; padding: 3mm; }' +
   '.cov-hero-stage:has(img) { align-items: center; }' +
-  '.cov-prodline { font-size: 8.5pt; letter-spacing: 2px; opacity: .85; margin-top: 1.5mm; }' +
   /* back-cover staircase: the 8 levels as rising steps */
   '.back-stairs { display: flex; align-items: flex-end; justify-content: center; gap: 2mm; margin-top: 2mm; }' +
   '.lvl-pill.stair { border-radius: 2.5mm 2.5mm 0 0; width: 15.5mm; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 1.2mm; font-size: 8.5pt; box-sizing: border-box; }' +
-  '.back-cert-note { font-size: 11pt; margin-top: 5mm; color: ' + d.headerBg + '; font-weight: bold; }' +
+  '.back-cert-note { font-size: 11pt; margin-top: 3.5mm; color: ' + d.headerBg + '; font-weight: bold; }' +
   /* interior polish: page number in a decorative circle */
   '.pg-num { text-align: center; margin-top: 3mm; }' +
   '.pg-num span { display: inline-block; width: 8mm; height: 8mm; line-height: 8mm; text-align: center; border: 1.8px solid ' + d.accent + '; border-radius: 50%; background: ' + d.cardBg + '; color: ' + d.headerBg + '; font-size: 9.5pt; }' +
@@ -277,7 +305,7 @@ function bookCss(design, opts) {
   '.strip { border: 2.2px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: ' + d.cardBg + '; padding: 3.5mm 4mm; margin-bottom: 4.5mm; }' +
   '.st-top { display: flex; align-items: baseline; gap: 3mm; }' +
   '.st-n { font-weight: bold; color: ' + d.accent + '; font-size: 13pt; }' +
-  '.st-sentence { font-size: 14.5pt; line-height: 1.35; }' +
+  '.st-sentence { font-size: 20pt; line-height: 1.3; }' +
   '.st-pics { display: flex; gap: 4mm; margin-top: 3mm; }' +
   '.pic-box { flex: 1; border: none; border-radius: 26px; background: radial-gradient(ellipse 62% 13% at 50% 87%, rgba(96,64,32,.17), rgba(96,64,32,0) 70%), ' + d.cellAlt + '; text-align: center; padding: 2mm 1mm 1.5mm; height: 31mm; display: flex; align-items: center; justify-content: center; }' +
   '.st-pics { justify-content: center; }' +
@@ -293,7 +321,7 @@ function bookCss(design, opts) {
   '.cov-tile img.pic-img { height: 9.5mm; }' +
   '.cov-cluster img.pic-img { height: 9mm; }' +
   '.st-choices { display: flex; gap: 4mm; margin-top: 3mm; }' +
-  '.st-choice { flex: 1; border: 1.8px solid ' + d.cellBorder + '; border-radius: 999px; background: ' + d.cellAlt + '; text-align: center; font-size: 13pt; padding: 1.6mm 2mm; }' +
+  '.st-choice { flex: 1; border: 1.8px solid ' + d.cellBorder + '; border-radius: 999px; background: ' + d.cellAlt + '; text-align: center; font-size: 17pt; padding: 1.6mm 2mm; }' +
   '.st-write { border-bottom: 1.4px dotted ' + d.cellBorder + '; height: 8mm; margin-top: 3mm; }' +
   '.builder-flex { display: flex; gap: 4mm; align-items: center; }' +
   '.builder-pic { width: 30mm; flex: none; }' +
@@ -301,7 +329,7 @@ function bookCss(design, opts) {
   '.builder-pic .pic { font-size: 32pt; }' +
   '.builder-main { flex: 1; }' +
   /* read & draw */
-  '.draw-frame { border: 2.2px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: #ffffff; height: 74mm; margin-top: 3mm; }' +
+  '.draw-frame { border: 2.2px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: #ffffff; height: 76mm; margin-top: 3mm; }' +
   '.draw-item { margin-bottom: 5mm; }' +
   /* trace — the traced sentence sits on an opaque strip:
      the ruled line's dashed midline used to show through
@@ -313,13 +341,13 @@ function bookCss(design, opts) {
   '.tr-item { margin-bottom: 6mm; }' +
   '.tr-ruled { position: relative; height: 15mm; border-top: 1.4px solid #8bb8d8; border-bottom: 1.4px solid #d88a8a; margin-top: 2.5mm; }' +
   '.tr-ruled::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.4px dashed #b9c8d4; }' +
-  '.tr-text { position: relative; z-index: 1; display: inline-block; font-family: "Comic Neue", "Comic Sans MS", "Chalkboard SE", ' + d.cellFont + '; font-size: 20pt; line-height: 15mm; color: #b9b9b9; letter-spacing: .5px; padding-left: 2mm; padding-right: 2mm; white-space: nowrap; overflow: hidden; }' +
+  '.tr-text { position: relative; z-index: 1; display: inline-block; font-family: "Andika", "Comic Neue", "Comic Sans MS", "Chalkboard SE", ' + d.cellFont + '; font-size: 20pt; line-height: 15mm; color: #b9b9b9; letter-spacing: .5px; padding-left: 2mm; padding-right: 2mm; white-space: nowrap; overflow: hidden; }' +
   '.tr-label { font-size: 10pt; opacity: .7; }' +
   /* comprehension */
   '.comp-scene { text-align: center; font-size: 40pt; letter-spacing: 6px; margin: 2mm 0 4mm; }' +
-  '.comp-passage { font-size: 15pt; line-height: 1.65; border: 2.2px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: ' + d.cellAlt + '; padding: 4mm 5mm; }' +
+  '.comp-passage { font-size: 16.5pt; line-height: 1.6; border: 2.2px solid ' + d.cellBorder + '; border-radius: ' + d.radius + 'px; background: ' + d.cellAlt + '; padding: 4mm 5mm; }' +
   '.comp-q { margin-top: 5mm; }' +
-  '.comp-q .q-text { font-size: 13.5pt; font-weight: bold; }' +
+  '.comp-q .q-text { font-size: 15pt; font-weight: bold; }' +
   '.comp-q .q-label { color: ' + d.accent + '; }' +
   /* sequencing */
   '.seq-pics { display: flex; gap: 4mm; margin-top: 3mm; }' +
@@ -327,39 +355,85 @@ function bookCss(design, opts) {
   '.seq-pic .pic-box { height: 34mm; }' +
   '.seq-pic .pic { font-size: 30pt; line-height: 1.6; }' +
   '.seq-num { width: 11mm; height: 11mm; border: 2px solid ' + d.cellText + '; border-radius: 50%; margin: 2.5mm auto 0; font-size: 13pt; line-height: 11mm; background: #ffffff; }' +
-  '.seq-sent { display: flex; align-items: center; gap: 3mm; margin-top: 4mm; font-size: 13.5pt; }' +
+  '.seq-sent { display: flex; align-items: center; gap: 3mm; margin-top: 4mm; font-size: 16pt; }' +
   '.seq-sent .seq-num { margin: 0; flex: none; text-align: center; }' +
-  /* tracker + certificate */
-  '.bk-track h2 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 19pt; margin: 0 0 3mm; }' +
-  '.track-row { display: flex; align-items: center; gap: 4mm; border-bottom: 1.4px dotted ' + d.cellBorder + '; padding: 2.6mm 0; }' +
-  '.track-name { width: 52mm; flex: none; font-size: 12pt; font-weight: bold; }' +
-  '.track-stars { font-size: 15pt; letter-spacing: 2px; color: ' + d.accent + '; }' +
+  /* tracker — "Phonics Adventure" star path: numbered
+     stars winding across the page (alternating stars dip
+     up/down), one per activity page, grouped by section
+     stops; the child colours each star as they finish. */
+  '.bk-track h2 { font-family: ' + dispFont + '; font-weight: 600; color: ' + d.headerBg + '; font-size: 21pt; margin: 0 0 2mm; }' +
+  '.track-sub { font-size: 11.5pt; margin-bottom: 5mm; }' +
+  '.track-stop { font-family: ' + d.headerFont + '; font-size: 13pt; font-weight: bold; color: ' + d.headerBg + '; margin: 5mm 0 1mm; }' +
+  '.track-path { display: flex; flex-wrap: wrap; gap: 1.5mm 2.5mm; padding: 2mm 1mm 3.5mm; border-bottom: 1.6px dashed ' + d.cellBorder + '; }' +
+  '.tstar { position: relative; width: 12.5mm; height: 12.5mm; flex: none; }' +
+  '.tstar.dip { transform: translateY(2.2mm); }' +
+  '.tstar .ts-star { position: absolute; inset: 0; font-size: 30pt; line-height: 12.5mm; text-align: center; color: ' + d.accent + '; }' +
+  '.tstar .ts-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 8.5pt; font-weight: bold; color: ' + d.cellText + '; padding-top: 1.2mm; }' +
+  /* certificate — ornate double border, ribbon banner,
+     round seal, name/date/signature lines */
   '.bk-cert { background: ' + d.pageBg + '; padding: 8mm 4mm; }' +
-  '.cert-frame { border: 4px ' + d.borderStyle + ' ' + d.accent + '; border-radius: ' + d.radius + 'px; background: ' + d.cardBg + '; text-align: center; padding: 16mm 10mm; }' +
-  '.cert-badge { font-size: 10pt; letter-spacing: 3px; color: ' + d.accent + '; }' +
-  '.cert-frame h2 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 27pt; margin: 5mm 0 2mm; }' +
-  '.cert-sub { font-size: 13pt; margin-bottom: 6mm; }' +
+  '.cert-frame { border: 4.5px solid ' + d.accent + '; border-radius: ' + d.radius + 'px; background: ' + d.cardBg + '; padding: 3mm; }' +
+  '.cert-frame-in { border: 1.8px solid ' + d.accent + '; border-radius: ' + (d.radius - 3) + 'px; text-align: center; padding: 13mm 10mm 11mm; }' +
+  '.cert-ribbon { display: inline-block; background: ' + d.headerBg + '; color: ' + d.headerText + '; font-family: ' + dispFont + '; font-weight: 600; font-size: 15pt; letter-spacing: 2.5px; padding: 3mm 10mm; border-radius: 2mm; box-shadow: 1.2mm 1.2mm 0 ' + d.accent + '; }' +
+  '.cert-frame h2 { font-family: ' + dispFont + '; font-weight: 700; color: ' + d.headerBg + '; font-size: 30pt; margin: 6mm 0 2mm; }' +
+  '.cert-sub { font-size: 13pt; margin-bottom: 5mm; }' +
   '.cert-name { border-bottom: 1.8px solid ' + d.cellText + '; height: 13mm; margin: 0 16mm; font-size: 17pt; }' +
-  '.cert-namelabel { font-size: 9.5pt; opacity: .7; margin-top: 1.5mm; }' +
-  '.cert-cols { display: flex; gap: 14mm; margin: 10mm 10mm 0; }' +
+  '.cert-namelabel { font-size: 9.5pt; opacity: .7; margin-top: 1.5mm; letter-spacing: 2px; }' +
+  '.cert-seal { width: 30mm; height: 30mm; margin: 8mm auto 0; border: 3.5px solid ' + d.accent + '; border-radius: 50%; background: ' + d.freeBg + '; display: flex; flex-direction: column; align-items: center; justify-content: center; color: ' + d.headerBg + '; }' +
+  '.cert-seal .seal-star { font-size: 15pt; line-height: 1; color: ' + d.accent + '; }' +
+  '.cert-seal .seal-l1 { font-family: ' + dispFont + '; font-weight: 700; font-size: 9.5pt; letter-spacing: 1px; margin-top: 1mm; }' +
+  '.cert-seal .seal-l2 { font-size: 8pt; letter-spacing: 1.6px; margin-top: .6mm; }' +
+  '.cert-cols { display: flex; gap: 14mm; margin: 9mm 10mm 0; }' +
   '.cert-col { flex: 1; border-top: 1.4px solid ' + d.cellText + '; padding-top: 1.5mm; font-size: 9.5pt; opacity: .8; }' +
   /* answer keys */
   '.bk-keys h2 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 17pt; margin: 0 0 4mm; }' +
   '.bk-keys ol { margin: 0 0 0 6mm; padding: 0; columns: 2; column-gap: 10mm; }' +
   '.bk-keys li { font-size: 11pt; line-height: 1.5; margin-bottom: 1.8mm; break-inside: avoid; }' +
   /* back cover — same design language as the front */
-  '.bk-back { text-align: center; height: ' + coverH + '; box-sizing: border-box; overflow: hidden; padding: 0 7mm; background: ' + d.coverBg + '; color: ' + d.coverText + '; }' +
-  '.back-card { background: ' + d.cardBg + '; border: 3px solid ' + d.accent + '; border-radius: ' + d.radius + 'px; padding: 7mm 7mm 6mm; color: ' + d.cellText + '; }' +
-  '.bk-back h2 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 20pt; margin: 0 0 4mm; }' +
-  '.bk-back h3 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 13pt; margin: 4.5mm 0 2.5mm; }' +
-  '.back-list { display: inline-block; text-align: left; font-size: 11.5pt; line-height: 1.5; margin: 0; padding: 0; list-style: none; }' +
-  '.back-how { font-size: 11.5pt; line-height: 1.65; margin: 0; }' +
+  '.bk-back { display: flex; flex-direction: column; text-align: center; height: ' + coverH + '; box-sizing: border-box; overflow: hidden; padding: 0 7mm; background: ' + d.coverBg + '; color: ' + d.coverText + '; }' +
+  '.bk-back .cov-band-bottom { margin-top: auto; }' +
+  '.back-card { background: ' + d.cardBg + '; border: 3px solid ' + d.accent + '; border-radius: ' + d.radius + 'px; padding: 5mm 6mm 4.5mm; color: ' + d.cellText + '; }' +
+  '.bk-back h2 { font-family: ' + dispFont + '; font-weight: 600; color: ' + d.headerBg + '; font-size: 20pt; margin: 0 0 4mm; }' +
+  '.bk-back h3 { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 13pt; margin: 3.2mm 0 2.2mm; }' +
+  '.back-list { display: block; text-align: left; font-size: 11pt; line-height: 1.45; margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 8mm; }' +
+  '.back-list li { break-inside: avoid; margin-bottom: 1.4mm; }' +
+  '.who-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 8mm; text-align: left; font-size: 11pt; line-height: 1.5; }' +
+  '.who-list li { break-inside: avoid; margin-bottom: 1.4mm; }' +
+  /* back-cover mini previews: tiny renders of the book's
+     OWN first activity pages, tilted like publisher
+     "look inside" snapshots */
+  '.back-previews { display: flex; gap: 4mm; justify-content: center; margin-top: 2.5mm; }' +
+  '.back-prev { width: 31%; background: #ffffff; border: 1.6px solid ' + d.cellBorder + '; border-radius: 2mm; padding: 2.5mm; text-align: left; box-sizing: border-box; }' +
+  '.back-prev.tilt-l { transform: rotate(-2deg); }' +
+  '.back-prev.tilt-r { transform: rotate(1.8deg); }' +
+  '.bp-name { font-size: 7.5pt; font-weight: bold; letter-spacing: 1px; color: ' + d.headerBg + '; text-transform: uppercase; margin-bottom: 1.5mm; }' +
+  '.bp-sent { font-size: 9.5pt; line-height: 1.35; }' +
+  '.bp-pics { display: flex; gap: 1.5mm; margin-top: 1.5mm; }' +
+  '.bp-pics .pic-box { flex: 1; height: 11.5mm; padding: 0; border-radius: 8px; }' +
+  '.bp-pics .pic { font-size: 13pt; line-height: 1.2; }' +
+  '.bp-pics img.pic-img { height: 10mm; }' +
+  '.bp-frame { border: 1.4px dashed ' + d.cellBorder + '; height: 13mm; margin-top: 1.5mm; border-radius: 1.5mm; }' +
+  '.bp-trace { font-size: 11pt; color: #b9b9b9; border-top: 1.2px solid #8bb8d8; border-bottom: 1.2px solid #d88a8a; margin-top: 1.5mm; padding: .5mm 1mm; white-space: nowrap; overflow: hidden; }' +
+  /* back-cover bottom row: imprint left, KDP barcode
+     keep-clear zone (2.25 × 1.45 in of pure white)
+     lower-right — nothing may print inside it */
+  '.back-bottom { display: flex; gap: 5mm; align-items: flex-end; margin-top: 3.5mm; text-align: left; }' +
+  '.back-bottom .bb-left { flex: 1; }' +
+  '.bk-barcode-zone { flex: none; width: 2.25in; height: 1.45in; background: #ffffff; border: 1px solid #e2e2e2; display: flex; align-items: center; justify-content: center; }' +
+  '.bk-barcode-zone span { font-size: 7.5pt; color: #b5b5b5; letter-spacing: 1.5px; }' +
+  /* "Great Job!" pad page (odd page-count filler) */
+  '.bk-pad { text-align: center; padding-top: 26mm; }' +
+  '.bk-pad .pad-star { font-size: 58pt; color: ' + d.accent + '; line-height: 1.1; }' +
+  '.bk-pad h2 { font-family: ' + dispFont + '; font-weight: 700; color: ' + d.headerBg + '; font-size: 27pt; margin: 3mm 0 2mm; }' +
+  '.bk-pad p { font-size: 12.5pt; line-height: 1.6; margin: 0 10mm; }' +
+  '.bk-pad .pad-lines { margin: 10mm 6mm 0; height: 92mm; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11.6mm, ' + d.cellBorder + ' 11.6mm, ' + d.cellBorder + ' 12mm); }' +
+  '.back-how { font-size: 11.5pt; line-height: 1.5; margin: 0; }' +
   '.back-series { display: flex; flex-wrap: wrap; gap: 2.2mm; justify-content: center; margin-top: 1mm; }' +
   '.lvl-pill { border: 2px solid ' + d.headerBg + '; color: ' + d.headerBg + '; background: ' + d.cellBg + '; border-radius: 999px; padding: 1.2mm 3.5mm; font-size: 9pt; }' +
   '.lvl-pill.cur { background: ' + d.headerBg + '; color: ' + d.headerText + '; font-weight: bold; }' +
   '.back-thanks { margin-top: 5mm; font-size: 14.5pt; font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; }' +
   '.back-biz { margin-top: 1.5mm; font-size: 10pt; letter-spacing: 1px; }' +
-  '.back-copy { margin-top: 4.5mm; font-size: 8.5pt; line-height: 1.55; opacity: .75; }' +
+  '.back-copy { margin-top: 3mm; font-size: 8pt; line-height: 1.45; opacity: .75; }' +
   '.bk-barcode { margin-top: 4.5mm; }' +
   '.bk-barcode .bars { display: flex; justify-content: center; align-items: stretch; height: 12mm; }' +
   '.bk-barcode .bar { background: #1a1a1a; margin-right: 0.55mm; }' +
@@ -387,8 +461,8 @@ function densityCss(opts, d) {
   '.pic img.pic-img { height: 17.5mm; }' +
   '.st-pics { margin-top: 2.2mm; }' +
   '.tr-item { margin-bottom: 4mm; }' +
-  '.draw-frame { height: 64mm; }' +
-  '.st-sentence { font-size: 13.5pt; }' +
+  '.draw-frame { height: 66mm; }' +
+  '.st-sentence { font-size: 16.5pt; }' +
   '';
 }
 
@@ -415,15 +489,33 @@ function rowStyleCss(opts, d) {
 
 /* ---------- item renderers ---------- */
 
+/* Short, friendly one-line directives for the page
+   header (the fuller "how" text still prints on the
+   How-to page). */
+var ACT_DIRECTIVES = {
+  circle: 'Read the words. Circle the match!',
+  draw: 'Read the sentence. Draw what it says!',
+  comp: 'Look at the picture. Read, then answer!',
+  trace: 'Trace the sentence. Then write it yourself!',
+  seq: 'Put the story in order — write 1, 2, 3!',
+  builder: 'Pick the missing word. Then write the sentence!',
+  custom: 'Read, think, and have a go!'
+};
+
 function footHtml(data, opts) {
-  return '<div class="pg-foot"><span>' + esc(opts.business || 'Songlap Deals') + '</span><span>' +
-    esc(data.id) + ' · ' + esc(data.levelName) + '</span></div>';
+  return '<div class="pg-foot"><span class="pf-stars">How did you do? ☆ ☆ ☆</span><span>' +
+    esc(opts.business || 'Songlap Deals') + ' · ' + esc(data.levelName || '') + '</span></div>';
 }
 function headHtml(section, data, opts) {
   var corner = (opts && opts.design && opts.design.corner)
     ? '<span class="ph-corner">' + esc(opts.design.corner) + '</span>' : '';
-  return '<div class="pg-head">' + corner + '<div class="ph-title">' + esc(section.activity.name) + '</div>' +
-    '<div class="ph-how">' + esc(section.activity.how || '') + '</div></div>';
+  var pill = (data && data.level)
+    ? '<span class="ph-pill">LEVEL ' + data.level + ' • ' +
+      esc((LEVELS_SHORT[data.level - 1] || '').toUpperCase()) + '</span>' : '';
+  var directive = ACT_DIRECTIVES[section.activity.id] || section.activity.how || '';
+  return '<div class="pg-head">' + corner + '<div class="ph-row">' + pill +
+    '<div class="ph-title">' + esc(section.activity.name) + '</div></div>' +
+    '<div class="ph-how">' + esc(directive) + '</div></div>';
 }
 
 function circleItemHtml(it, n, opts) {
@@ -570,26 +662,34 @@ function insideListItems(data) {
   }).join('');
 }
 
-/* The master cover template (v2) — ONE skeleton for all
-   6 designs × 8 levels; only palette, pattern and hero art
-   change: patterned band · corner LEVEL badge + AGES 4-7 ·
-   series pill · big title (largest element) · patterns
-   line · subtitle · decodable badges · belongs-to ribbon ·
-   ONE hero illustration stage · what's-inside card ·
-   decorative tiles · brand footband. */
+/* Level accents for this book (designs.js); ink-saver
+   books print monochrome, so their accents neutralise. */
+function accentFor(data, opts) {
+  if (opts && opts.inkSaver) return { band: '#111111', main: '#111111', pop: '#bbbbbb', cream: '#ffffff' };
+  if (typeof phsLevelAccent === 'function') return phsLevelAccent(data && data.level);
+  return { band: '#1D3557', main: '#EF476F', pop: '#FFD166', cream: '#FFFDF7' };
+}
+function accentVars(acc) {
+  return '--acc-band:' + acc.band + ';--acc-main:' + acc.main + ';--acc-pop:' + acc.pop + ';--acc-cream:' + acc.cream;
+}
+
+/* The retail cover template (v3) — ONE skeleton for all
+   6 designs × 8 levels: patterned band · LEVEL credential
+   band (coloured by level) · sticker title card · benefit
+   line · ONE hero stage with the book's own word pictures
+   · ONE callout badge · brand footband. Only palette,
+   pattern and hero art change per design. */
 function coverPage(data, opts, design) {
-  var deco = decoFor(data, opts, design);
-  var tiles = deco.tiles.map(function (e) {
-    return '<span class="cov-tile">' + picHtml(e) + '</span>';
-  }).join('');
+  var acc = accentFor(data, opts);
+  /* Hero art = the book's OWN first Read & Circle target
+     pictures (real words from this level, same art style as
+     inside the book) — not random design emojis that may
+     have nothing to do with the level's words. Falls back
+     to the design's hero row when the book has none. */
   var hero = (design.hero && design.hero.length ? design.hero : [design.motif || '📚']);
   var heroHtml = hero.map(function (e, i) {
     return '<span class="' + (i === 0 ? 'cov-hero-main' : 'cov-hero-side') + '">' + esc(e) + '</span>';
   }).join('');
-  /* Hero art = the book's OWN first Read & Circle target
-     pictures (real words from this level, same art style as
-     inside the book) — not random design emojis that may
-     have nothing to do with the level's words. */
   var heroPics = [];
   (data.sections || []).forEach(function (s) {
     if (s.activity && s.activity.id === 'circle') {
@@ -601,20 +701,20 @@ function coverPage(data, opts, design) {
       return '<span class="' + (i === 0 ? 'cov-hero-main' : 'cov-hero-side') + '">' + picHtml(e) + '</span>';
     }).join('');
   }
+  var totalItems = (data.sections || []).reduce(function (a, s) { return a + s.items.length; }, 0);
   var seriesPill = (opts && opts.seriesIndex && opts.seriesTotal)
-    ? '<span class="cov-pill alt">BOOK ' + opts.seriesIndex + ' OF ' + opts.seriesTotal + '</span>' : '';
-  return '<div class="bk-page bk-cover">' +
+    ? '<div class="cov-seriesrow"><span class="cov-pill alt">BOOK ' + opts.seriesIndex + ' OF ' + opts.seriesTotal + ' IN THE SERIES</span></div>' : '';
+  var benefit = ['Read', 'Trace', 'Build', 'Draw', 'Understand']
+    .join(' <span class="ben-dot">•</span> ');
+  return '<div class="bk-page bk-cover" style="' + accentVars(acc) + '">' +
     '<div class="cov-band cov-band-top"></div>' +
-    '<div class="cov-toprow"><span class="cov-flex"></span>' +
-    '<span class="cov-pill">EARLY READER SERIES</span>' +
-    '<span class="cov-badge-cell"><span class="cov-level-badge"><span class="clb-name">' + esc(data.levelName) + '</span>' +
-    '<span class="clb-ages">AGES 4–7</span></span></span></div>' +
-    '<h1 class="cov-title">' + esc(data.title) + '</h1>' +
-    '<div class="cov-patterns">' + esc(data.patterns) + '</div>' +
-    '<div class="cov-subtitle">Phonics • Sounds • First Words</div>' +
-    '<div class="cov-pills cov-badges"><span class="cov-pill dec">✓ 100% DECODABLE</span>' +
-    '<span class="cov-pill dec">✓ ANSWER KEYS INSIDE</span>' + seriesPill + '</div>' +
+    '<div class="cov-cred">LEVEL ' + data.level + ' <span class="cred-dot">•</span> ' +
+    esc((LEVELS_SHORT[data.level - 1] || '').toUpperCase()) + ' <span class="cred-dot">•</span> AGES 4–7</div>' +
+    seriesPill +
+    '<div class="cov-title-card"><h1 class="cov-title">' + esc(data.title) + '</h1></div>' +
+    '<div class="cov-benefit">' + benefit + '</div>' +
     '<div class="cov-hero-stage">' + heroHtml + '</div>' +
+    '<div><span class="cov-callout">★ ' + totalItems + ' Activities • Answer Key Included</span></div>' +
     '<div class="cov-footband">' + esc(design.tagline || 'Read · Circle · Grow') +
     ' — every sentence uses only this level’s sounds and focus words' +
     '<div class="cov-bizline">' + esc(opts.business || 'Songlap Deals') + '</div>' +
@@ -671,30 +771,40 @@ function focusWordsPage(data, opts) {
 /* ---------- tracker / certificate / keys / back ---------- */
 
 function trackerPage(data, sectionPageCounts, opts) {
-  var star = (data.deco && data.deco.star) || '☆';
-  var rows = sectionPageCounts.map(function (sp) {
+  var n = 0;
+  var stops = sectionPageCounts.map(function (sp) {
     var stars = '';
-    for (var i = 0; i < sp.count; i++) stars += star + ' ';
-    return '<div class="track-row"><span class="track-name">' + esc(sp.name) + '</span>' +
-      '<span class="track-stars">' + stars + '</span></div>';
+    for (var i = 0; i < sp.count; i++) {
+      n++;
+      stars += '<span class="tstar' + (n % 2 === 0 ? ' dip' : '') + '"><span class="ts-star">☆</span>' +
+        '<span class="ts-num">' + n + '</span></span>';
+    }
+    return '<div class="track-stop">' + esc(sp.name) + '</div>' +
+      '<div class="track-path">' + stars + '</div>';
   }).join('');
-  return '<div class="bk-page bk-track"><h2>My Progress Tracker</h2>' +
-    '<p style="font-size:11.5pt;margin-bottom:3mm">Colour one star every time you finish a page. Fill them all to earn your Super Reader Certificate!</p>' +
-    rows + '</div>';
+  return '<div class="bk-page bk-track"><h2>My Phonics Adventure</h2>' +
+    '<p class="track-sub">Follow the star path through your book! Colour one star every time you finish a page. ' +
+    'Reach the last star to earn your Super Reader Certificate!</p>' +
+    stops + '</div>';
 }
 
 function certificatePage(data, opts, design) {
-  return '<div class="bk-page bk-cert"><div class="cert-frame">' +
-    '<div class="cert-badge">★ SUPER READER CERTIFICATE ★</div>' +
-    '<div class="cov-motif" style="font-size:34pt;margin-top:4mm">' + esc(design.motif || '📚') + '</div>' +
+  var sealLevel = 'LEVEL ' + data.level + ' MASTER';
+  var sealSkill = (LEVELS_SHORT[data.level - 1] || '').toUpperCase();
+  return '<div class="bk-page bk-cert"><div class="cert-frame"><div class="cert-frame-in">' +
+    '<span class="cert-ribbon">★ SUPER READER CERTIFICATE ★</span>' +
+    '<div class="cov-motif" style="font-size:32pt;margin:5mm 0 0">' + esc(design.motif || '📚') + '</div>' +
     '<h2>Super Reader!</h2>' +
     '<div class="cert-sub">This certificate is proudly presented to</div>' +
     '<div class="cert-name">' + esc(data.childName || '') + '</div>' +
     '<div class="cert-namelabel">READER’S NAME</div>' +
     '<p style="font-size:12pt;margin-top:6mm">for finishing <b>' + esc(data.title) + '</b><br>(' + esc(data.levelName) + ') and reading every word!</p>' +
-    '<div class="cert-cols"><div class="cert-col">Teacher / Parent</div><div class="cert-col">Date</div></div>' +
+    '<div class="cert-seal"><span class="seal-star">★</span>' +
+    '<span class="seal-l1">' + esc(sealLevel) + '</span>' +
+    '<span class="seal-l2">' + esc(sealSkill) + '</span></div>' +
+    '<div class="cert-cols"><div class="cert-col">Date</div><div class="cert-col">Parent / Teacher Signature</div></div>' +
     '<div class="cov-biz" style="margin-top:8mm">' + esc(opts.business || 'Songlap Deals') + '</div>' +
-    '</div></div>';
+    '</div></div></div>';
 }
 
 function answerKeyPages(data, opts, keys) {
@@ -723,6 +833,38 @@ function barcodeHtml(data) {
     '<div class="bc-label">' + esc(data.id) + '</div></div>';
 }
 
+/* A miniature of one section's first item, rendered from
+   the book's ACTUAL generated content — the publisher
+   "look inside" snapshots on the back cover. */
+function backPreviewHtml(section) {
+  var it = section.items && section.items[0];
+  if (!it) return '';
+  var inner = '';
+  if (it.type === 'circle') {
+    inner = '<div class="bp-sent">' + esc(it.sentence) + '</div><div class="bp-pics">' +
+      it.options.map(function (o) { return '<span class="pic-box"><span class="pic">' + picHtml(o.e) + '</span></span>'; }).join('') + '</div>';
+  } else if (it.type === 'builder') {
+    inner = '<div class="bp-pics"><span class="pic-box"><span class="pic">' + picHtml(it.pic.e) + '</span></span></div>' +
+      '<div class="bp-sent" style="margin-top:1.5mm">' + esc(it.blanked) + '</div>';
+  } else if (it.type === 'draw') {
+    inner = '<div class="bp-sent">' + esc(it.sentence) + '</div><div class="bp-frame"></div>';
+  } else if (it.type === 'trace') {
+    inner = '<div class="bp-sent">Trace it, then write it:</div><div class="bp-trace">' + esc(it.sentence) + '</div>';
+  } else if (it.type === 'comp') {
+    inner = '<div class="bp-pics">' + String(it.scene || '').split(/\s+/)
+      .filter(function (t) { return t.length > 0; }).slice(0, 3)
+      .map(function (t) { return '<span class="pic-box"><span class="pic">' + picHtml(t) + '</span></span>'; }).join('') + '</div>' +
+      '<div class="bp-sent" style="margin-top:1.5mm">' + esc(String(it.passage || '').slice(0, 64)) + '…</div>';
+  } else if (it.type === 'seq') {
+    inner = '<div class="bp-pics">' + it.printed.map(function (st) {
+      return '<span class="pic-box"><span class="pic">' + picHtml(st.pic) + '</span></span>';
+    }).join('') + '</div><div class="bp-sent" style="margin-top:1.5mm">' + esc(it.title) + '</div>';
+  } else {
+    return '';
+  }
+  return '<div class="bp-name">' + esc(section.activity.name) + '</div>' + inner;
+}
+
 function backCoverPage(data, opts) {
   var list = data.sections.map(function (s) {
     var icon = ACT_ICONS[s.activity.id] || '✓';
@@ -735,11 +877,24 @@ function backCoverPage(data, opts) {
     return '<span class="lvl-pill' + (cur ? ' cur' : '') + ' stair" style="height:' + h + 'mm" ' +
       'title="Level ' + (i + 1) + ' · ' + esc(label) + '">L' + (i + 1) + '</span>';
   }).join('');
-  /* per-level headline + paragraph (content.js blurbs):
-     the words match the skill this level teaches — no
-     "beginner / first step" wording on advanced books.
-     The blurb body is trusted series copy (it carries
-     <b> markup), so it is inserted unescaped. */
+  /* up to 3 mini previews from the book's own pages */
+  var previews = '';
+  var shown = 0;
+  data.sections.forEach(function (s) {
+    if (shown >= 3) return;
+    var p = backPreviewHtml(s);
+    if (!p) return;
+    previews += '<div class="back-prev ' + (shown === 0 ? 'tilt-l' : shown === 2 ? 'tilt-r' : '') + '">' + p + '</div>';
+    shown++;
+  });
+  var who = ['Beginning readers, ages 4–7', 'Kindergarten & Grade 1',
+    'Homeschool, classroom & reading support',
+    'Children learning ' + patternsShort(data.patterns).toLowerCase()]
+    .map(function (w) { return '<li>✓ ' + esc(w) + '</li>'; }).join('');
+  /* per-level paragraph (content.js blurbs): the words
+     match the skill this level teaches. The blurb body is
+     trusted series copy (it carries <b> markup), so it is
+     inserted unescaped. */
   var blurb = data.blurb || {
     head: 'A gentle first step into reading',
     body: 'this book was written to be read <b>by</b> your child. Every sentence uses only the sounds taught up to this level, so a beginner can sound out every word.'
@@ -747,22 +902,20 @@ function backCoverPage(data, opts) {
   return '<div class="bk-page bk-back">' +
     '<div class="cov-band cov-band-top"></div>' +
     '<div class="back-card">' +
-    '<h2>' + esc(blurb.head) + '</h2>' +
+    '<h2>Make learning to read fun, one sound at a time!</h2>' +
     '<p class="back-how"><b>For parents and teachers:</b> ' + blurb.body + '</p>' +
     '<h3>What’s inside this book</h3>' +
     '<ul class="back-list">' + list + '</ul>' +
-    '<h3>Why it works</h3>' +
-    '<p class="back-how">Every sentence is 100% decodable at ' + esc(data.levelName) + ': only this level’s sounds plus the Focus Words. ' +
-    'The three pictures on each strip come from the same group, so young readers must read the words — not guess. ' +
-    'Includes a progress tracker, a Super Reader certificate and full answer keys.</p>' +
+    '<h3>Who this book is for</h3>' +
+    '<ul class="who-list">' + who + '</ul>' +
+    (previews ? '<div class="back-previews">' + previews + '</div>' : '') +
     '<h3>Collect all 8 levels</h3>' +
     '<div class="back-stairs">' + stairs + '</div>' +
     '<div class="back-cert-note">★ Finish this book to earn the Super Reader Certificate inside!</div>' +
+    '</div>' +
+    '<div class="back-bottom"><div class="bb-left">' +
     '<div class="back-thanks">Happy reading!</div>' +
     '<div class="back-biz">' + esc(opts.business || 'Songlap Deals') + '</div>' +
-    /* No fake barcode: Amazon KDP stamps the real ISBN
-       barcode in the bottom-right of the back cover, so
-       that area stays completely clear. */
     '<div class="back-copy">© ' + esc(opts.business || 'Songlap Deals') + '. ' +
     'The finished books made with this tool may be sold by the buyer; the tool itself must never be shared or resold.' +
     (data.pack === 'illustrated'
@@ -772,17 +925,38 @@ function backCoverPage(data, opts) {
       ? ' Storybook pictures are original illustrations created for PhonicsStrip Studio Pro; any fallback artwork: Noto Emoji (Apache License 2.0, Google) · Twemoji (CC BY 4.0, Twitter) · Fluent Emoji (MIT, Microsoft).'
       : '') + '</div>' +
     '</div>' +
+    /* KDP stamps the real ISBN barcode in the lower-right
+       of the back cover — this zone stays pure white and
+       completely clear of text, previews and logos. */
+    '<div class="bk-barcode-zone"><span>ISBN BARCODE AREA</span></div>' +
+    '</div>' +
     '<div class="cov-band cov-band-bottom"></div>' +
     '</div>';
 }
 
 /* ---------- whole book ---------- */
 
+/* The "Great Job!" pad page: an unnumbered filler page
+   (celebration + ruled writing/drawing space) inserted
+   before the back cover when the buyer enables it to
+   make an odd page count even for KDP. */
+function padPage(data, opts) {
+  return '<div class="bk-page bk-pad"><div class="pad-star">★</div>' +
+    '<h2>Great Job!</h2>' +
+    '<p>You finished the activities in this book — amazing reading!<br>' +
+    'Use this page for extra drawing and writing about your favourite story.</p>' +
+    '<div class="pad-lines"></div></div>';
+}
+
 /*
- * buildBook(bookData, opts) -> { html, pageCount }
+ * buildBook(bookData, opts) -> { html, pageCount, keys,
+ *   interiorHtml, interiorPageCount }
  * opts: { trim ('letter'|'a4'|'8.5x10'), design (object),
  *   cover (default on), backCover (default on), inkSaver,
- *   bw, business }
+ *   bw, business, padPage }
+ * interiorHtml is the book WITHOUT its front/back cover
+ * pages (belongs-to page onward) — the file KDP wants as
+ * the interior PDF, separate from the wrap cover.
  */
 function buildBook(data, opts) {
   opts = opts || {};
@@ -790,8 +964,9 @@ function buildBook(data, opts) {
   var design = opts.design || {};
   var pages = [];
   var numbered = [];
-  function push(html, num) { pages.push(html); numbered.push(!!num); }
-  if (opts.cover !== false) push(coverPage(data, opts, design), false);
+  var isCover = [];
+  function push(html, num, cover) { pages.push(html); numbered.push(!!num); isCover.push(!!cover); }
+  if (opts.cover !== false) push(coverPage(data, opts, design), false, true);
   push(belongsToPage(data, opts, design), true);
   push(howToPage(data, opts), true);
   push(focusWordsPage(data, opts), true);
@@ -810,7 +985,12 @@ function buildBook(data, opts) {
   push(trackerPage(data, sectionPageCounts, opts), true);
   push(certificatePage(data, opts, design), true);
   answerKeyPages(data, opts, printedKeys).forEach(function (p) { push(p, true); });
-  if (opts.backCover !== false) push(backCoverPage(data, opts), false);
+  /* pad page: only when it actually makes the count even */
+  var hasBack = opts.backCover !== false;
+  if (opts.padPage && (pages.length + (hasBack ? 1 : 0)) % 2 === 1) {
+    push(padPage(data, opts), false);
+  }
+  if (hasBack) push(backCoverPage(data, opts), false, true);
   /* page numbers in a small decorative circle on every
      interior page (covers stay clean). Every page string
      ends with the page div's closing tag, so the badge is
@@ -822,7 +1002,11 @@ function buildBook(data, opts) {
     var badge = '<div class="pg-num"><span>' + n + '</span></div>';
     return html.slice(0, html.length - '</div>'.length) + badge + '</div>';
   });
-  return { html: out.join('\n'), pageCount: pages.length, keys: printedKeys };
+  var interior = out.filter(function (html, i) { return !isCover[i]; });
+  return {
+    html: out.join('\n'), pageCount: pages.length, keys: printedKeys,
+    interiorHtml: interior.join('\n'), interiorPageCount: interior.length
+  };
 }
 
 /* estimatePageCount(data, opts) — the book's page count
@@ -844,6 +1028,7 @@ function estimatePageCount(data, opts) {
   keysFromPrinted(sectionsPrinted).forEach(function (k) {
     count += Math.ceil(k.entries.length / 36);
   });
+  if (opts.padPage && (count + (opts.backCover !== false ? 1 : 0)) % 2 === 1) count += 1;
   if (opts.backCover !== false) count += 1;
   return count;
 }
@@ -882,11 +1067,11 @@ function scopeCss(css, scope) {
 
 var WRAP_PAPER_FACTORS = { white: 0.002252, cream: 0.0025 };
 var WRAP_BLEED_IN = 0.125;
-/* KDP spines narrower than this carry no text at all —
-   the rotated line is thicker than the spine and spills
-   onto both covers (audit D2). ~0.25 in ≈ 111 white-paper
-   pages; standard practice for thin paperbacks. */
-var WRAP_SPINE_MIN_TEXT_IN = 0.25;
+/* KDP spine text: only books of 80+ pages may carry it
+   (KDP's own threshold) — and even then the rotated line
+   must fit inside the spine, so the size shrinks to fit
+   below. Thin books print a clean, text-free spine. */
+var WRAP_SPINE_TEXT_MIN_PAGES = 80;
 
 /* wrapCoverDims(pageCount, paper, trimId) — pure maths.
    trimId: '8.5x11' (default) or '8.5x10'. */
@@ -930,7 +1115,9 @@ function wrapCoverCss(design, dims) {
   '.kdp-wrap .inside { text-align: left; font-size: 11.5pt; line-height: 1.9; list-style: none; margin: 0.1in 0; padding: 0; }' +
   '.kdp-wrap .blurb { font-size: 11.5pt; line-height: 1.6; text-align: left; }' +
   '.kdp-wrap .thanks { font-family: ' + d.headerFont + '; color: ' + d.headerBg + '; font-size: 14pt; margin-top: 0.22in; }' +
-  '.kdp-wrap .barcode-box { background: #ffffff; width: 2in; height: 1.2in; margin: 0.3in auto 0; border: 1px solid #cccccc; display: flex; align-items: center; justify-content: center; font-size: 8.5pt; color: #666666; }' +
+  '.kdp-wrap .barcode-box { background: #ffffff; width: 2.25in; height: 1.45in; margin: 0.3in 0 0 auto; border: 1px solid #cccccc; display: flex; align-items: center; justify-content: center; font-size: 8.5pt; color: #666666; }' +
+  '.kdp-wrap .promise { font-family: ' + d.headerFont + '; font-size: 15pt; color: ' + d.headerBg + '; margin-bottom: 0.12in; }' +
+  '.kdp-wrap .benefit { font-size: 11pt; font-weight: bold; letter-spacing: 1.5px; margin-top: 0.14in; color: ' + d.headerBg + '; }' +
   '.kdp-wrap .biz { font-size: 10pt; letter-spacing: 1px; margin-top: 0.22in; }' +
   '.kdp-wrap .hero { margin-top: 0.16in; }' +
   '.kdp-wrap .stairs { display: flex; align-items: flex-end; justify-content: center; gap: 0.045in; margin-top: 0.16in; }' +
@@ -967,16 +1154,14 @@ function wrapCoverHtml(meta, design, dims, pack) {
       return '<span class="wstair' + ((i + 1) === meta.level ? ' cur' : '') + '" style="height:' + h + 'in">L' + (i + 1) + '</span>';
     }).join('') + '</div><div class="stairs-cap">Collect all 8 levels — this is Level ' + meta.level + '</div>';
   }
-  /* spine text (audit D2): a thin spine prints NO text —
-     at 10pt the rotated line is wider than a sub-0.25in
-     spine and the letters spill onto both covers. Wider
-     spines shrink-to-fit: the size is capped so the line
-     stays thinner than the spine AND its run stays inside
-     the wrap height, however long the title is. The outer
+  /* spine text (KDP rule): no spine text under 80 pages.
+     At 80+ pages the size is capped so the line stays
+     thinner than the spine AND its run stays inside the
+     wrap height, however long the title is. The outer
      geometry (wrapCoverDims) never changes. */
   var spineText = String(meta.title || '') + ' · ' + String(meta.author || '');
   var spineHtml = '<div class="wrap-spine"></div>';
-  if (dims.spineIn >= WRAP_SPINE_MIN_TEXT_IN) {
+  if (dims.pageCount >= WRAP_SPINE_TEXT_MIN_PAGES) {
     var spinePt = Math.floor(Math.min(10,
       dims.spineIn * 72 * 0.8,
       (dims.totalHeightIn - 0.6) * 72 / (0.55 * Math.max(spineText.length, 1))) * 2) / 2;
@@ -985,8 +1170,10 @@ function wrapCoverHtml(meta, design, dims, pack) {
     }
   }
   return '<div class="kdp-wrap">' +
-    '<div class="wrap-back"><div class="card"><h2 style="font-size:17pt">What’s inside this book</h2>' +
+    '<div class="wrap-back"><div class="card"><div class="promise">Make learning to read fun, one sound at a time!</div>' +
+    '<h2 style="font-size:17pt">What’s inside this book</h2>' +
     '<ul class="inside">' + inside + '</ul>' +
+    '<p class="blurb"><b>Who it’s for:</b> beginning readers ages 4–7 · kindergarten &amp; grade 1 · homeschool, classroom &amp; reading support.</p>' +
     '<p class="blurb">' + esc(meta.blurb || '') + '</p>' +
     stairs +
     '<div class="thanks">Happy reading!</div></div>' +
@@ -1000,10 +1187,11 @@ function wrapCoverHtml(meta, design, dims, pack) {
     '<div class="plate"><div class="plate-in">' +
     '<h1>' + esc(meta.title) + '</h1>' +
     '<h2>' + esc(meta.subtitle || 'Phonics • Sounds • First Words') + '</h2>' +
+    '<div class="benefit">Read • Trace • Build • Draw • Understand</div>' +
     '</div></div>' +
     (heroHtml ? '<div class="hero">' + heroHtml + '</div>' : '') +
-    '<div style="margin-top:0.18in"><span class="badge dec">✓ 100% DECODABLE</span> ' +
-    '<span class="badge dec">✓ ANSWER KEYS INSIDE</span></div>' +
+    '<div style="margin-top:0.18in"><span class="badge dec">★ ' +
+    (meta.totalItems ? meta.totalItems + ' Activities • ' : '') + 'Answer Key Included</span></div>' +
     (tiles ? '<div class="tiles">' + tiles + '</div>' : '') +
     '<div class="biz">' + esc(meta.author || '') + '</div></div>' +
     '</div>';
@@ -1079,7 +1267,8 @@ var PhonicsBook = {
   patternsShort: patternsShort,
   itemPics: itemPics, paginateItems: paginateItems, decoFor: decoFor,
   isPicDataUrl: isPicDataUrl, isPicAsset: isPicAsset, picHtml: picHtml,
-  WRAP_PAPER_FACTORS: WRAP_PAPER_FACTORS, WRAP_BLEED_IN: WRAP_BLEED_IN, WRAP_SPINE_MIN_TEXT_IN: WRAP_SPINE_MIN_TEXT_IN,
+  WRAP_PAPER_FACTORS: WRAP_PAPER_FACTORS, WRAP_BLEED_IN: WRAP_BLEED_IN, WRAP_SPINE_TEXT_MIN_PAGES: WRAP_SPINE_TEXT_MIN_PAGES,
+  PAGE_MARGIN: PAGE_MARGIN, contentWidthMm: contentWidthMm, contentHeightMm: contentHeightMm,
   wrapCoverDims: wrapCoverDims, wrapCoverCss: wrapCoverCss, wrapCoverHtml: wrapCoverHtml
 };
 

@@ -30,7 +30,39 @@
  */
 'use strict';
 
-var PHS_LETTER_FONT = '"Comic Sans MS", "Chalkboard SE", "Segoe Print", "Trebuchet MS", sans-serif';
+/* Learning text everywhere in the printed book uses a
+   single-storey letterform stack: Andika (designed for
+   beginning readers — true single-story a and g, distinct
+   I / l / 1) first, Comic Neue as the fallback. */
+var PHS_LETTER_FONT = '"Andika", "Comic Neue", "Comic Sans MS", "Chalkboard SE", "Segoe Print", sans-serif';
+
+/* Display font for cover titles, the certificate and the
+   tracker heading — a thick rounded face with a sticker
+   treatment (hard offset shadow, never a blur glow). */
+var PHS_DISPLAY_FONT = '"Fredoka", "Baloo 2", "Trebuchet MS", sans-serif';
+
+/* Per-level cover accents (Gemini colour-coding): every
+   cover design keeps its own identity (background, bands,
+   hero stage), while the credential band, the title
+   sticker card and the ONE callout badge are coloured by
+   LEVEL, so parents recognise Level 1–8 at a glance.
+   band = deep colour (band bg, title text), main = the
+   level's bright anchor (badge bg), pop = hard-shadow /
+   highlight colour, cream = the sticker card paper. */
+var PHS_LEVEL_ACCENTS = [
+  { band: '#1D3557', main: '#EF476F', pop: '#FFD166', cream: '#FFFDF7' },  /* L1 Short A — navy / coral / gold */
+  { band: '#0B3C5D', main: '#118AB2', pop: '#F77F00', cream: '#FFFDF7' },  /* L2 Short I & O — navy / ocean teal / tangerine */
+  { band: '#5F0F40', main: '#06D6A0', pop: '#FFD166', cream: '#FFFDF7' },  /* L3 Short E & U — plum / leaf green / gold */
+  { band: '#3A0CA3', main: '#7209B7', pop: '#4CC9F0', cream: '#FFFDF7' },  /* L4 Digraphs — indigo / purple / sky */
+  { band: '#7C2D12', main: '#E4572E', pop: '#F2CC8F', cream: '#FFFDF7' },  /* L5 Blends — rust / burnt orange / sand */
+  { band: '#641220', main: '#C9184A', pop: '#FFB703', cream: '#FFFDF7' },  /* L6 Silent E — wine / rose / amber */
+  { band: '#073B4C', main: '#0B7285', pop: '#95D5B2', cream: '#FFFDF7' },  /* L7 Vowel Teams — deep teal / teal / mint */
+  { band: '#432818', main: '#9C6644', pop: '#EDE0D4', cream: '#FFFDF7' }   /* L8 R-Controlled — bark / tan / cream */
+];
+
+function phsLevelAccent(level) {
+  return PHS_LEVEL_ACCENTS[(Math.max(1, Math.min(8, level || 1)) - 1)];
+}
 
 var PHS_DESIGNS = [
   {
@@ -182,5 +214,5 @@ function phsDesignById(id) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById, PHS_LETTER_FONT: PHS_LETTER_FONT };
+  module.exports = { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById, PHS_LETTER_FONT: PHS_LETTER_FONT, PHS_DISPLAY_FONT: PHS_DISPLAY_FONT, PHS_LEVEL_ACCENTS: PHS_LEVEL_ACCENTS, phsLevelAccent: phsLevelAccent };
 }
