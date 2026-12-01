@@ -54,9 +54,9 @@ if (typeof module !== 'undefined' && module.exports) {
   /* In the browser these come from the script tags; in Node
      (unit tests) they are required directly. */
   var C = typeof PHS_LEVELS !== 'undefined'
-    ? { PHS_LEVELS: PHS_LEVELS, PHS_SEQUENCES: PHS_SEQUENCES, PHS_ACTIVITIES: PHS_ACTIVITIES, phsLevelById: phsLevelById, phsActivityById: phsActivityById, phsCumulative: phsCumulative, PHS_PICTURE_PACKS: PHS_PICTURE_PACKS, phsPicturePackById: phsPicturePackById, PHS_PIC_LIB: typeof PHS_PIC_LIB !== 'undefined' ? PHS_PIC_LIB : {}, PHS_STORYBOOK: typeof PHS_STORYBOOK !== 'undefined' ? PHS_STORYBOOK : {}, PHS_EMOTION_ADJS: PHS_EMOTION_ADJS, PHS_MASS_NOUNS: PHS_MASS_NOUNS, PHS_PLURAL_NOUNS: PHS_PLURAL_NOUNS, PHS_VERB_FRAMES: PHS_VERB_FRAMES, phsNounClass: phsNounClass, phsIsAnimateClass: phsIsAnimateClass, PHS_ADJ_FIT: PHS_ADJ_FIT, PHS_ADJ_NOUN_FIT: PHS_ADJ_NOUN_FIT, phsAdjFit: phsAdjFit, phsPlaceFit: phsPlaceFit, PHS_VERB_OBJECT_NOUNS: PHS_VERB_OBJECT_NOUNS, PHS_VERB_SUBJECT_NOUNS: PHS_VERB_SUBJECT_NOUNS, phsSoundList: phsSoundList, PHS_LEVEL_BLURBS: PHS_LEVEL_BLURBS, phsLevelBlurb: phsLevelBlurb }
+    ? { PHS_LEVELS: PHS_LEVELS, PHS_SEQUENCES: PHS_SEQUENCES, PHS_ACTIVITIES: PHS_ACTIVITIES, phsLevelById: phsLevelById, phsActivityById: phsActivityById, phsCumulative: phsCumulative, PHS_PICTURE_PACKS: PHS_PICTURE_PACKS, phsPicturePackById: phsPicturePackById, PHS_PIC_LIB: typeof PHS_PIC_LIB !== 'undefined' ? PHS_PIC_LIB : {}, PHS_STORYBOOK: typeof PHS_STORYBOOK !== 'undefined' ? PHS_STORYBOOK : {}, PHS_EMOTION_ADJS: PHS_EMOTION_ADJS, PHS_MASS_NOUNS: PHS_MASS_NOUNS, PHS_PLURAL_NOUNS: PHS_PLURAL_NOUNS, PHS_VERB_FRAMES: PHS_VERB_FRAMES, phsNounClass: phsNounClass, phsIsAnimateClass: phsIsAnimateClass, PHS_ADJ_FIT: PHS_ADJ_FIT, phsAdjFit: phsAdjFit, phsPlaceFit: phsPlaceFit, phsSoundList: phsSoundList, PHS_LEVEL_BLURBS: PHS_LEVEL_BLURBS, phsLevelBlurb: phsLevelBlurb }
     : require('./content.js');
-  var D = typeof PHS_DESIGNS !== 'undefined' ? { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById } : require('./designs.js');
+  var D = typeof PHS_DESIGNS !== 'undefined' ? { PHS_DESIGNS: PHS_DESIGNS, phsDesignById: phsDesignById, PHS_LETTER_FONT: PHS_LETTER_FONT, PHS_DISPLAY_FONT: PHS_DISPLAY_FONT, PHS_LEVEL_ACCENTS: PHS_LEVEL_ACCENTS, phsLevelAccent: phsLevelAccent } : require('./designs.js');
   var E = typeof PhonicsEngine !== 'undefined' ? PhonicsEngine : require('./engine.js');
   var BK = typeof PhonicsBook !== 'undefined' ? PhonicsBook : require('./book.js');
 
@@ -192,6 +192,12 @@ if (typeof module !== 'undefined' && module.exports) {
   /* what the main Print button prints: the document the
      preview is currently showing (single book or series) */
   var currentPrint = null;
+  /* the current single book WITHOUT its cover pages —
+     what the "Interior PDF" button prints for KDP */
+  var currentInterior = null;
+  /* buyer toggle (Print-Check panel): append the
+     "Great Job!" pad page when the page count is odd */
+  var padPageOn = false;
   /* combined series document after a Series Builder build:
      { html, css, pageCount, title } */
   var seriesDoc = null;
@@ -214,13 +220,13 @@ if (typeof module !== 'undefined' && module.exports) {
      use throughout ('storybook' watercolour or 'svg'
      illustrated) — flipped after every Storybook build, so
      consecutive books alternate but one book never mixes. */
-  var picRotation = { last: {}, nonce: 0, sbNext: 'storybook' };
+  var picRotation = { last: {}, nonce: 0, sbNext: 'storybook', builds: 0 };
   function loadPicRotation() {
     try {
       var raw = localStorage.getItem(ROTATION_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (parsed && parsed.last) picRotation = { last: parsed.last, nonce: parsed.nonce || 0, sbNext: parsed.sbNext === 'svg' ? 'svg' : 'storybook' };
+        if (parsed && parsed.last) picRotation = { last: parsed.last, nonce: parsed.nonce || 0, sbNext: parsed.sbNext === 'svg' ? 'svg' : 'storybook', builds: parsed.builds || 0 };
       }
     } catch (e) { /* private mode */ }
   }
@@ -567,51 +573,121 @@ if (typeof module !== 'undefined' && module.exports) {
     };
   }
 
+  /* cover-title fit warning (fix 2026-12-01): shown when
+     BK.fitTitle had to clamp the title at its size floor —
+     the buyer should know a shorter title looks better */
+  function refreshTitleWarn(inputId, warnId) {
+    var el = $(warnId);
+    if (!el) return;
+    var fit = BK.fitTitle($(inputId).value || '', {});
+    if (fit.overflow) {
+      el.textContent = 'That title is very long — it will be shrunk to fit the cover. A shorter title will look much better.';
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+  }
+
   function markDirty() {
     buildDirty = true;
     builtBook = null;
     currentPrint = null;
+    currentInterior = null;
     $('print-btn').disabled = true;
+    $('print-interior-btn').disabled = true;
     $('png-btn').disabled = true;
     if ($('m-print-btn')) { $('m-print-btn').disabled = true; $('m-png-btn').disabled = true; }
     if ($('lk-backpng-btn')) { $('lk-backpng-btn').disabled = true; $('lk-samplepng-btn').disabled = true; }
     scheduleAutosave();
   }
 
-  function generateDraft(note) {
+  function generateDraft(note, picOverride) {
     var s = readBuildSettings();
     var seed = 'L' + s.level + '|' + s.title + '|' + s.childName + '|v' + seedVariant;
-    /* rotate the pictures: this book uses a different
-       picture than the last book for every word that has
-       more than one. Under the Storybook pack the art
-       SOURCE alternates at book level — this whole book is
+    /* two seeds (fix 2026-12-01 step 4): the content seed
+       above decides the words, sentences and answers; the
+       picture seed decides only which artwork variant each
+       word shows. Every new draft takes the next picture
+       seed (build counter + shuffle nonce), so consecutive
+       books look different; under the Storybook pack the
+       art STYLE alternates per build — this whole book is
        storybook watercolour, the next whole book is
-       illustrated SVG art — so a single book never mixes
-       the two styles; the per-word index still rotates
-       which SVG variant a word gets. */
-    var variantSel = E.nextVariantSelection(C, s.level, picRotation.last, picRotation.nonce);
-    if (s.pack === 'storybook') {
-      var sbMode = picRotation.sbNext === 'svg' ? 'svg' : 'storybook';
-      variantSel.__src = sbMode;
-      picRotation.sbNext = sbMode === 'storybook' ? 'svg' : 'storybook';
+       illustrated SVG — so one book never mixes styles.
+       (The pre-fix per-word index rotation is gone: it
+       computed variants that picFor never actually used.) */
+    var picSeed, artStyle = null;
+    if (picOverride) {
+      /* Shuffle path: same book, new picture seed only —
+         the art style is part of the book and never
+         changes under Shuffle */
+      picSeed = picOverride.picSeed;
+      artStyle = picOverride.artStyle;
+    } else {
+      picRotation.builds = (picRotation.builds || 0) + 1;
+      picSeed = picRotation.builds + ':' + (picRotation.nonce || 0);
+      if (s.pack === 'storybook') {
+        artStyle = picRotation.sbNext === 'svg' ? 'svg' : 'storybook';
+        picRotation.sbNext = artStyle === 'storybook' ? 'svg' : 'storybook';
+      }
     }
     draft = E.buildBookData({
       level: s.level, title: s.title, childName: s.childName, seed: seed,
       pack: s.pack, themeCats: themeCatsForFilter(),
       activities: s.activities, customText: s.customText,
       customPics: s.customPics, customWords: s.customWords,
-      picVariants: variantSel
+      picSeed: picSeed, artStyle: artStyle
     }, C);
-    picRotation.last = variantSel;
     savePicRotation();
     buildDirty = false;
     renderEditor();
     updateThemeNote();
+    updateShuffleAvailability();
     if (note) $('editor-status').textContent = note;
     $('build-status').textContent = 'Your choices are ready: ' + draft.sections.reduce(function (a, x) { return a + x.items.length; }, 0) +
       ' activities picked. No book yet — press “Generate my book” to make the book.';
     updatePrintCheck();
     scheduleAutosave();
+  }
+
+  /* Shuffle support (fix 2026-12-01 step 4): the printed
+     picture slots of a draft, in order, so a shuffle can
+     be VERIFIED — at least half of the slots whose word
+     has more than one artwork variant must actually
+     change, or the shuffle retries with the next seed. */
+  function draftPicSlots(d) {
+    var out = [];
+    if (!d) return out;
+    d.sections.forEach(function (s) {
+      s.items.forEach(function (it) {
+        if (it.type === 'circle') it.options.forEach(function (o) { out.push({ w: o.w, e: o.e }); });
+        else if (it.type === 'builder' && it.pic) out.push({ w: it.pic.w, e: it.pic.e });
+      });
+    });
+    out.forEach(function (sl) {
+      sl.multi = d.artStyle === 'svg' && ((C.PHS_PIC_LIB[sl.w] || []).length > 1);
+    });
+    return out;
+  }
+  function shuffleChangeRatio(a, b) {
+    var multi = 0, changed = 0;
+    for (var i = 0; i < Math.min(a.length, b.length); i++) {
+      if (!a[i].multi) continue;
+      multi++;
+      if (a[i].e !== b[i].e) changed++;
+    }
+    return multi ? changed / multi : 0;
+  }
+  /* Shuffle is real only where pictures have variants:
+     the illustrated SVG style. Under the one-picture-per-
+     word storybook style and the emoji packs there is
+     nothing to shuffle, so the button stays disabled and
+     says why. */
+  function updateShuffleAvailability() {
+    var btn = $('shuffle-pics-btn');
+    if (!btn) return;
+    var can = !!draft && draft.artStyle === 'svg';
+    btn.disabled = !can;
+    btn.title = can ? '' : 'This picture style has one picture per word — nothing to shuffle';
   }
 
   /* Honest theme feedback: if the chosen theme produced
@@ -838,6 +914,7 @@ if (typeof module !== 'undefined' && module.exports) {
       density: $('density-select').value,
       rowStyle: $('rowstyle-select').value,
       markStyle: $('markstyle-select').value,
+      padPage: padPageOn,
       business: $('in-business').value || 'Songlap Deals'
     };
   }
@@ -899,9 +976,11 @@ if (typeof module !== 'undefined' && module.exports) {
       await tick();
       $('book-style').textContent = BK.bookCss(opts.design, opts);
       builtBook = { book: book, opts: opts, design: opts.design };
-      currentPrint = { html: book.html, css: BK.bookCss(opts.design, opts) };
+      currentPrint = { html: book.html, css: BK.bookCss(opts.design, opts), docTitle: draft.title + ' — ' + (draft.bookCode || draft.id) };
+      currentInterior = { html: book.interiorHtml, css: currentPrint.css, docTitle: currentPrint.docTitle };
       renderPreview(book.html, opts);
       $('print-btn').disabled = false;
+      $('print-interior-btn').disabled = false;
       $('png-btn').disabled = false;
       $('m-print-btn').disabled = false;
       $('m-png-btn').disabled = false;
@@ -945,9 +1024,10 @@ if (typeof module !== 'undefined' && module.exports) {
     box.innerHTML = '<div class="pv-viewport"><div class="pv-scale">' + html + '</div></div>';
     preview.pages = Array.prototype.slice.call(box.querySelectorAll('.bk-page'));
     /* pages render at their true print size (trim minus
-       margins) and are then SCALED to fit — never reflowed */
+       the gutter + outside margins) and are then SCALED
+       to fit — never reflowed */
     var T = BK.TRIMS[opts.trim] || BK.TRIMS.letter;
-    var wmm = (T.wmm - 20) + 'mm';
+    var wmm = BK.contentWidthMm(opts.trim) + 'mm';
     preview.pages.forEach(function (p) { p.style.width = wmm; });
     preview.page = 0;
     box.dataset.mode = $('pv-mode').value || 'single';
@@ -1042,7 +1122,7 @@ if (typeof module !== 'undefined' && module.exports) {
     printFrame = null;
   }
 
-  function printDocument(html, cssText) {
+  function printDocument(html, cssText, docTitle) {
     saveLastState();
     removePrintFrame(); /* a previous print can never linger */
     var frame = document.createElement('iframe');
@@ -1060,6 +1140,10 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!frameDoc) { removePrintFrame(); return; }
     frameDoc.open();
     frameDoc.write('<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      /* the document title becomes the PDF's metadata
+         title — for books it carries the book code (fix
+         step 4), so a saved PDF names its exact build */
+      (docTitle ? '<title>' + escapeHtml(docTitle) + '</title>' : '') +
       '<style>' + cssText + '\nhtml, body { margin: 0; padding: 0; background: #fff; }</style>' +
       '</head><body>' + html + '</body></html>');
     frameDoc.close();
@@ -1098,7 +1182,15 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function doPrint() {
     if (!currentPrint) return;
-    printDocument(currentPrint.html, currentPrint.css);
+    printDocument(currentPrint.html, currentPrint.css, currentPrint.docTitle);
+  }
+
+  /* KDP interior export: the same book with NO cover
+     pages — KDP takes the interior and the wrap cover as
+     two separate files. */
+  function doPrintInterior() {
+    if (!currentInterior) return;
+    printDocument(currentInterior.html, currentInterior.css, currentInterior.docTitle);
   }
 
   /* Front cover PNG, drawn on canvas (same approach as our
@@ -1123,94 +1215,160 @@ if (typeof module !== 'undefined' && module.exports) {
     if (line) lines.push(line);
     return lines;
   }
-  /* PNG export follows the same master cover template as
-     the printed cover (series pill · corner level badge ·
-     big title · subtitle · belongs-to ribbon · hero row ·
-     brand footband). Canvas cannot reproduce the printed
-     cover's layered gradients or the what's-inside card, so
-     those two stay print-only. */
+  /* Front cover PNG, drawn on canvas — a flat-colour
+     mirror of the printed cover (solid credential band ·
+     solid-fill title with hard ink shadow · ONE hero
+     scene · scalloped badge · benefit + author on the
+     hill) in the built book's design scene colours. The
+     hero scene (the design's mascot + anchor-word letter
+     tiles) is the tool's own SVG, rasterised. Canvas
+     cannot reproduce the printed cover's layered CSS
+     gradients, so the sky is a flat tint of the design's
+     page colour and the band uses the scene's solid band
+     colour. */
   function doPng() {
     if (!builtBook || !draft) return;
     var d = builtBook.design, opts = builtBook.opts;
+    var scene = BK.sceneFor(d, opts);
+    var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
-    var canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    var ctx = canvas.getContext('2d');
-    ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = d.cardBg;
-    roundRect(ctx, 60, 60, W - 120, H - 120, 26); ctx.fill();
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 10;
-    roundRect(ctx, 60, 60, W - 120, H - 120, 26); ctx.stroke();
-    ctx.lineWidth = 3;
-    roundRect(ctx, 85, 85, W - 170, H - 170, 20); ctx.stroke();
-    ctx.textAlign = 'center';
-    /* series pill */
-    ctx.fillStyle = d.headerBg;
-    var badge = 'EARLY READER SERIES';
-    ctx.font = '600 38px Arial';
-    var bw = ctx.measureText(badge).width + 100;
-    roundRect(ctx, W / 2 - bw / 2, 140, bw, 80, 40); ctx.fill();
-    ctx.fillStyle = d.headerText;
-    ctx.fillText(badge, W / 2, 193);
-    /* corner level badge */
-    ctx.fillStyle = d.accent;
-    roundRect(ctx, W - 500, 250, 380, 118, 20); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 40px ' + d.headerFont;
-    ctx.fillText(draft.levelName, W - 310, 300);
-    ctx.font = '30px Arial';
-    ctx.fillText('AGES 4–7', W - 310, 345);
-    /* title — the largest element */
-    ctx.fillStyle = d.headerBg === '#ffffff' ? d.cellText : d.headerBg;
-    ctx.font = 'bold 112px ' + d.headerFont;
-    var lines = wrapLines(ctx, draft.title, W - 340);
-    var y = 330;
-    lines.forEach(function (ln) { ctx.fillText(ln, W / 2, y); y += 126; });
-    ctx.font = '48px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
-    ctx.fillText(draft.patterns, W / 2, y + 6); y += 84;
-    ctx.font = '600 54px ' + d.cellFont;
-    ctx.fillStyle = d.accent;
-    ctx.fillText('Phonics • Sounds • First Words', W / 2, y); y += 78;
-    ctx.font = 'bold 40px ' + d.cellFont;
-    ctx.fillText('✓ DECODABLE + FOCUS WORDS · ✓ ANSWER KEYS INSIDE', W / 2, y); y += 96;
-    /* belongs-to ribbon */
-    var belongs = 'This book belongs to: ' + (draft.childName || '____________');
-    ctx.font = '52px ' + d.cellFont;
-    var rw = ctx.measureText(belongs).width + 110;
-    ctx.fillStyle = d.accent;
-    roundRect(ctx, W / 2 - rw / 2, y - 58, rw, 92, 46); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(belongs, W / 2, y + 6); y += 130;
-    /* hero stage: soft ground ellipse + the design's hero row */
-    ctx.fillStyle = d.accent;
-    ctx.globalAlpha = 0.16;
-    ctx.beginPath();
-    ctx.ellipse(W / 2, y + 210, 560, 190, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    var hero = (d.hero && d.hero.length ? d.hero : [d.motif || '📚']);
-    ctx.font = '190px "Segoe UI Emoji", sans-serif';
-    ctx.fillText(hero[0], W / 2, y + 240);
-    if (hero.length > 1) {
-      ctx.font = '120px "Segoe UI Emoji", sans-serif';
-      ctx.fillText(hero.slice(1).join('  '), W / 2, y + 400);
+    var totalItems = draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0);
+    var heroSvg = BK.smHeroSvg(draft.level, d).replace('<svg', '<svg width="1320" height="800"');
+    var heroImg = new Image();
+    heroImg.onload = function () { paint(heroImg); };
+    heroImg.onerror = function () { paint(null); };
+    heroImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(heroSvg);
+    function paint(hero) {
+      var canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      var ctx = canvas.getContext('2d');
+      /* flat sky (COVER-BRIEF3: no dot grids on covers) */
+      ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
+      /* rolling hill (two ridges, like the printed cover) */
+      ctx.fillStyle = scene.hillEdge;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.70);
+      ctx.bezierCurveTo(W * 0.25, H * 0.645, W * 0.5, H * 0.735, W * 0.75, H * 0.685);
+      ctx.bezierCurveTo(W * 0.88, H * 0.66, W * 0.95, H * 0.675, W, H * 0.665);
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = scene.hill;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.735);
+      ctx.bezierCurveTo(W * 0.25, H * 0.685, W * 0.5, H * 0.765, W * 0.75, H * 0.72);
+      ctx.bezierCurveTo(W * 0.88, H * 0.70, W * 0.95, H * 0.71, W, H * 0.70);
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+      /* credential band (flat fallback for patterned bands) */
+      ctx.fillStyle = scene.band.indexOf('gradient') === -1 ? scene.band : d.headerBg;
+      ctx.fillRect(0, 0, W, 118);
+      ctx.font = '800 47px "Nunito", "Andika", sans-serif';
+      var segs = [
+        ['LEVEL ' + draft.level + '  ', scene.bandText], ['|  ', 'rgba(255,255,255,.55)'],
+        [snd.band + '  ', scene.bandHi], ['|  ', 'rgba(255,255,255,.55)'],
+        ['AGES 4–7', scene.bandText]
+      ];
+      var tw = segs.reduce(function (a, s) { return a + ctx.measureText(s[0]).width; }, 0);
+      var cx = (W - tw) / 2;
+      ctx.textAlign = 'left';
+      segs.forEach(function (s) {
+        ctx.fillStyle = s[1];
+        ctx.fillText(s[0], cx, 77);
+        cx += ctx.measureText(s[0]).width;
+      });
+      ctx.textAlign = 'center';
+      /* title (COVER-BRIEF3): solid fill + hard offset
+         shadow in the ink colour — NO thick white outline;
+         a hairline ink edge only on near-white fills */
+      function titleLine(txt, size, fill, y, shadowOp) {
+        ctx.font = '700 ' + size + 'px Fredoka, "Trebuchet MS", sans-serif';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = shadowOp;
+        ctx.fillStyle = scene.titleShadow || d.headerBg;
+        ctx.fillText(txt, W / 2 + 7, y + 8);
+        ctx.globalAlpha = 1;
+        var n = parseInt(String(fill || '#000').replace('#', ''), 16);
+        var lum = isNaN(n) ? 0 : (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+        if (lum > 0.8) {
+          ctx.strokeStyle = scene.titleShadow || '#162B4D';
+          ctx.lineWidth = 3;
+          ctx.strokeText(txt, W / 2, y);
+        }
+        ctx.fillStyle = fill;
+        ctx.fillText(txt, W / 2, y);
+      }
+      /* title: the SAME fitted layout as the printed
+         cover and the KDP wrap (BK.fitTitle — wrap-then-
+         shrink by measurement, one code path for all
+         three outputs; the old fixed-size canvas layout
+         clipped non-"phonics" titles). The fit is
+         computed in the 640-wide viewBox space and scaled
+         to the canvas. */
+      var fit = BK.fitTitle(draft.title, {});
+      var tScale = W / 640;
+      var y = 190;
+      fit.lines.forEach(function (ln) {
+        var sizePx = ln.size * tScale;
+        var fill = ln.emph ? scene.titleB : (fit.hasEmph ? scene.titleA : scene.titleB);
+        var op = ln.emph || !fit.hasEmph ? 0.9 : 0.3;
+        y += sizePx * 0.84;
+        titleLine(ln.text, sizePx, fill, y, op);
+        y += sizePx * 0.28;
+      });
+      y += 40;
+      /* subtitle */
+      ctx.font = '800 58px "Nunito", "Andika", sans-serif';
+      ctx.fillStyle = scene.titleA;
+      ctx.fillText('Read, Trace & Build Words — Decodable ' + snd.dash + ' Practice', W / 2, y + 62);
+      /* hero scene */
+      if (hero) ctx.drawImage(hero, 125, 986, 1450, 879);
+      /* the ONE badge: tilted SCALLOPED seal (shallow
+         points + round joins on an ink scallop), tucked
+         at the hero's top-right corner; giant count, then
+         FUN ACTIVITIES, then "+ Answer Key" as a sub-pill */
+      ctx.save();
+      ctx.translate(W - 282, 1022);
+      ctx.rotate(-6 * Math.PI / 180);
+      function scallop(rO, rI) {
+        ctx.beginPath();
+        for (var i = 0; i < 24; i++) {
+          var r = i % 2 ? rI : rO, a = Math.PI * i / 12 - Math.PI / 2;
+          var px = r * Math.cos(a), py = r * Math.sin(a);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+      ctx.lineJoin = 'round';
+      scallop(174, 158); ctx.fillStyle = '#162B4D'; ctx.fill();
+      scallop(164, 149); ctx.fillStyle = scene.badge; ctx.fill();
+      ctx.lineWidth = 14; ctx.strokeStyle = scene.badge; ctx.stroke();
+      ctx.fillStyle = scene.badgeNum;
+      ctx.font = '700 118px Fredoka, "Trebuchet MS", sans-serif';
+      ctx.fillText(String(totalItems), 0, 0);
+      ctx.fillStyle = scene.badgeText;
+      ctx.font = '800 29px "Nunito", "Andika", sans-serif';
+      ctx.fillText('FUN ACTIVITIES', 0, 48);
+      ctx.font = '800 26px "Nunito", "Andika", sans-serif';
+      var pillW = ctx.measureText('+ Answer Key').width + 30;
+      ctx.fillStyle = scene.badgeText;
+      ctx.beginPath();
+      ctx.roundRect(-pillW / 2, 62, pillW, 40, 20);
+      ctx.fill();
+      ctx.fillStyle = scene.badge;
+      ctx.fillText('+ Answer Key', 0, 92);
+      ctx.restore();
+      /* benefit + author on the hill */
+      ctx.fillStyle = scene.benefitInk;
+      ctx.font = '800 56px "Nunito", "Andika", sans-serif';
+      ctx.fillText('Every sentence uses ONLY Level ' + draft.level + ' sounds — zero guessing!', W / 2, H - 218);
+      ctx.font = '700 52px "Nunito", "Andika", sans-serif';
+      ctx.fillText('By ' + (opts.business || 'Songlap Deals'), W / 2, H - 126);
+      canvas.toBlob(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'phonicsstrip-front-cover-' + draft.id + '.png';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }, 'image/png');
     }
-    /* brand footband */
-    ctx.fillStyle = d.headerBg;
-    roundRect(ctx, 150, H - 330, W - 300, 118, 18); ctx.fill();
-    ctx.fillStyle = d.headerText;
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillText((d.tagline || 'Read · Circle · Grow') + ' — PhonicsStrip Studio Pro', W / 2, H - 256);
-    ctx.fillStyle = d.cellText;
-    ctx.font = '40px ' + d.cellFont;
-    ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 140);
-    canvas.toBlob(function (blob) {
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'phonicsstrip-front-cover-' + draft.id + '.png';
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-    }, 'image/png');
   }
 
   /* ================= visual card selectors ================= */
@@ -1441,7 +1599,12 @@ if (typeof module !== 'undefined' && module.exports) {
     var startIdx = 0;
     designs.forEach(function (d, i) { if (d.id === $('design-select').value) startIdx = i; });
     var baseOpts = readBookOpts();
-    var localSel = E.nextVariantSelection(C, 8, picRotation.last, picRotation.nonce);
+    /* series picture seeds (fix step 4): every book in
+       the series gets its OWN picture seed, and under the
+       Storybook pack the art style alternates book by
+       book — one style inside each book, variety across
+       the series */
+    var seriesSb = picRotation.sbNext === 'svg' ? 'svg' : 'storybook';
     pmShow('Generating your series…', 'Starting…', 4, true);
     /* let the modal paint before the first book's heavy
        synchronous generation blocks the main thread */
@@ -1464,7 +1627,10 @@ if (typeof module !== 'undefined' && module.exports) {
           pack: base.pack, themeCats: themeCatsForFilter(levelId),
           activities: base.activities, customText: '',
           customPics: base.customPics, customWords: base.customWords,
-          picVariants: localSel
+          picSeed: 'series' + (k + 1) + ':' + (picRotation.nonce || 0),
+          artStyle: base.pack === 'storybook'
+            ? (k % 2 === 0 ? seriesSb : (seriesSb === 'storybook' ? 'svg' : 'storybook'))
+            : null
         }, C);
         E.finalizeBookData(C, data);
         var design = designs[(startIdx + k) % designs.length];
@@ -1548,90 +1714,103 @@ if (typeof module !== 'undefined' && module.exports) {
     }, 'image/png');
   }
 
-  /* Back cover PNG: a canvas rendering of the back cover's
-     facts (what's inside, the 8-level staircase with this
-     level lit, barcode box with the book ID) in the built
-     book's design colours — for marketplace listing images. */
+  /* Back cover PNG: a canvas rendering of the v4 back
+     cover (headline · What's Inside cards · bonus strip ·
+     series + author note · clear barcode zone) in the
+     built book's design colours — for marketplace listing
+     images. The barcode zone is drawn as a plain white
+     keep-clear box, exactly as printed. */
   function doBackPng() {
     if (!builtBook || !draft) return;
     var d = builtBook.design, opts = builtBook.opts;
+    var scene = BK.sceneFor(d, opts);
+    var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
     var canvas = document.createElement('canvas');
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext('2d');
     ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = d.cardBg;
-    roundRect(ctx, 70, 70, W - 140, H - 140, 26); ctx.fill();
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 8;
-    roundRect(ctx, 70, 70, W - 140, H - 140, 26); ctx.stroke();
+    /* top strip in the band colour */
+    ctx.fillStyle = scene.band.indexOf('gradient') === -1 ? scene.band : d.headerBg;
+    ctx.fillRect(0, 0, W, 26);
     ctx.textAlign = 'center';
+    /* headline, with the level's sound in the pop colour */
+    ctx.font = '700 88px Fredoka, "Trebuchet MS", sans-serif';
     ctx.fillStyle = d.headerBg;
-    ctx.font = 'bold 74px ' + d.headerFont;
-    /* per-level back-cover words (the built book's blurb) —
-       no beginner wording on advanced books */
-    var blurb = draft.blurb || { head: 'A gentle first step into reading', body: '' };
-    wrapLines(ctx, blurb.head, W - 360).forEach(function (ln, i) {
-      ctx.fillText(ln, W / 2, 250 + i * 86);
-    });
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
-    var y = 470;
-    var blurbText = String(blurb.body || '').replace(/<[^>]+>/g, '');
-    blurbText = blurbText.charAt(0).toUpperCase() + blurbText.slice(1);
-    wrapLines(ctx, blurbText, W - 380)
-      .forEach(function (ln) { ctx.fillText(ln, W / 2, y); y += 56; });
-    y += 30;
-    ctx.font = 'bold 50px ' + d.headerFont;
-    ctx.fillStyle = d.headerBg;
-    ctx.fillText('What’s inside this book', W / 2, y); y += 70;
-    ctx.font = '42px ' + d.cellFont;
-    ctx.fillStyle = d.cellText;
+    ctx.fillText('Help Your Child Master', W / 2, 208);
+    var l2a = snd.dash, l2b = ' Reading —';
+    var wA = ctx.measureText(l2a).width, wB = ctx.measureText(l2b).width;
+    var x0 = (W - wA - wB) / 2;
     ctx.textAlign = 'left';
+    ctx.fillStyle = d.accent;
+    ctx.fillText(l2a, x0, 312);
+    ctx.fillStyle = d.headerBg;
+    ctx.fillText(l2b, x0 + wA, 312);
+    ctx.textAlign = 'center';
+    ctx.fillText('Without Frustration!', W / 2, 416);
+    /* subhead */
+    ctx.font = '400 46px "Nunito", "Andika", sans-serif';
+    ctx.fillStyle = '#162B4D';
+    wrapLines(ctx, 'Designed for ages 4–7, this workbook builds real reading confidence step by step — one sound at a time.', W - 360)
+      .forEach(function (ln, i) { ctx.fillText(ln, W / 2, 492 + i * 58); });
+    /* What's Inside cards, 2 × 3 */
+    var byId = {};
+    draft.sections.forEach(function (s) { byId[s.activity.id] = s; });
+    var cardData = [];
+    BK.SM_CARD_ORDER.forEach(function (id) {
+      if (!byId[id]) return;
+      var c = BK.SM_CARD_COPY[id];
+      cardData.push({ icon: BK.ACT_ICONS[id] || '⭐', t: c.t, line: c.line(snd) });
+    });
     draft.sections.forEach(function (s) {
-      ctx.fillText('✓  ' + s.activity.name + ' — ' + s.items.length + (s.items.length === 1 ? ' activity' : ' activities'), 300, y);
-      y += 58;
+      if (BK.SM_CARD_ORDER.indexOf(s.activity.id) !== -1) return;
+      cardData.push({ icon: BK.ACT_ICONS[s.activity.id] || '⭐', t: s.activity.name, line: s.items.length + ' activities in this book' });
+    });
+    var cw = 735, ch = 218, gap = 30, gx = (W - (cw * 2 + gap)) / 2, gy = 620;
+    cardData.slice(0, 6).forEach(function (c, i) {
+      var x = gx + (i % 2) * (cw + gap), yy = gy + Math.floor(i / 2) * (ch + gap);
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, x, yy, cw, ch, 26); ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#162B4D';
+      roundRect(ctx, x, yy, cw, ch, 26); ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.font = '64px "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.fillText(c.icon, x + 34, yy + 96);
+      ctx.fillStyle = '#162B4D';
+      ctx.font = '600 53px Fredoka, "Trebuchet MS", sans-serif';
+      ctx.fillText(c.t, x + 128, yy + 84);
+      ctx.font = '400 39px "Nunito", "Andika", sans-serif';
+      ctx.fillStyle = '#3c546e';
+      wrapLines(ctx, c.line, cw - 160).slice(0, 2).forEach(function (ln, j) {
+        ctx.fillText(ln, x + 128, yy + 140 + j * 48);
+      });
     });
     ctx.textAlign = 'center';
-    y += 36;
-    ctx.font = 'bold 50px ' + d.headerFont;
+    /* bonus strip */
+    var by = gy + 3 * (ch + gap) + 26;
+    ctx.fillStyle = scene.badge;
+    roundRect(ctx, 100, by, W - 200, 118, 24); ctx.fill();
+    ctx.fillStyle = scene.badgeText;
+    ctx.font = '800 41px "Nunito", "Andika", sans-serif';
+    ctx.fillText('★ Adventure Progress Tracker  •  ★ Completion Certificate  •  ★ Full Answer Key Included', W / 2, by + 76);
+    /* bottom-left: series + author note */
+    var author = opts.business || 'Songlap Deals';
+    ctx.textAlign = 'left';
     ctx.fillStyle = d.headerBg;
-    ctx.fillText('Collect all 8 levels', W / 2, y); y += 40;
-    /* staircase */
-    var sw = 150, gap = 18, totalW = 8 * sw + 7 * gap, x0 = (W - totalW) / 2, baseY = y + 300;
-    for (var i = 0; i < 8; i++) {
-      var hgt = 60 + i * 34, x = x0 + i * (sw + gap), cur = (i + 1) === draft.level;
-      ctx.fillStyle = cur ? d.headerBg : d.cellBg;
-      roundRect(ctx, x, baseY - hgt, sw, hgt, 10); ctx.fill();
-      ctx.strokeStyle = d.headerBg; ctx.lineWidth = 4;
-      roundRect(ctx, x, baseY - hgt, sw, hgt, 10); ctx.stroke();
-      ctx.fillStyle = cur ? d.headerText : d.headerBg;
-      ctx.font = 'bold 40px ' + d.cellFont;
-      ctx.fillText('L' + (i + 1), x + sw / 2, baseY - 16);
-    }
-    y = baseY + 90;
-    ctx.font = '46px ' + d.headerFont;
-    ctx.fillStyle = d.headerBg;
-    ctx.fillText('★ Finish this book to earn the Super Reader Certificate inside!', W / 2, y); y += 80;
-    ctx.font = '44px ' + d.cellFont;
-    ctx.fillText('Happy reading!', W / 2, y); y += 90;
-    /* barcode box */
+    ctx.font = '800 42px "Nunito", "Andika", sans-serif';
+    ctx.fillText('LEVEL ' + draft.level + ' OF THE EARLY PHONICS SERIES', 100, H - 348);
+    ctx.fillStyle = '#162B4D';
+    ctx.font = '400 40px "Nunito", "Andika", sans-serif';
+    wrapLines(ctx, author + ' creates structured, kid-friendly workbooks that make early reading feel like a game — every page a small win your child can finish and feel proud of.', 920)
+      .slice(0, 4).forEach(function (ln, i) { ctx.fillText(ln, 100, H - 282 + i * 54); });
+    /* bottom-right: completely clear barcode zone */
     ctx.fillStyle = '#ffffff';
-    roundRect(ctx, W / 2 - 300, y, 600, 300, 8); ctx.fill();
-    ctx.strokeStyle = '#999999'; ctx.lineWidth = 3;
-    roundRect(ctx, W / 2 - 300, y, 600, 300, 8); ctx.stroke();
-    ctx.fillStyle = '#1a1a1a';
-    var seedStr = String(draft.id || 'PHONICS'), bx = W / 2 - 240;
-    for (var b = 0; b < 34; b++) {
-      var code = seedStr.charCodeAt(b % seedStr.length) + b * 7;
-      var bw2 = [5, 9, 14][code % 3];
-      ctx.fillRect(bx, y + 50, bw2, 150);
-      bx += bw2 + 6;
-    }
-    ctx.font = '34px ' + d.cellFont;
-    ctx.fillText(draft.id, W / 2, y + 258);
-    ctx.fillStyle = d.cellText;
-    ctx.font = '38px ' + d.cellFont;
-    ctx.fillText(opts.business || 'Songlap Deals', W / 2, H - 130);
+    ctx.fillRect(W - 100 - 450, H - 420, 450, 290);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#cccccc';
+    ctx.strokeRect(W - 100 - 450, H - 420, 450, 290);
+    /* bottom hill band */
+    ctx.fillStyle = scene.hill;
+    ctx.fillRect(0, H - 30, W, 30);
     downloadCanvas(canvas, 'phonicsstrip-back-cover-' + draft.id + '.png');
   }
 
@@ -1803,8 +1982,10 @@ if (typeof module !== 'undefined' && module.exports) {
       author: $('wrap-author').value || 'Songlap Deals',
       level: draft ? draft.level : 1,
       levelLine: draft ? draft.levelName : 'Level 1 · Short A',
+      totalItems: draft ? draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0) : 0,
       insideList: inside,
-      blurb: 'Every sentence in this book is decodable: it uses only the sounds taught up to this level plus the focus words, taught by heart. The three pictures on each strip come from the same group, so young readers read the words — not guess.'
+      bookCode: draft && draft.bookCode ? draft.bookCode : null,
+      blurb: 'Every sentence in this book uses only this level’s sounds plus the focus words — so young readers read the words, never guess. The three pictures on each strip come from the same group, so the words do the work, not the pictures.'
     };
   }
 
@@ -1830,7 +2011,16 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!wrapBuilt) return;
     printDocument(
       BK.wrapCoverHtml(wrapBuilt.meta, wrapBuilt.design, wrapBuilt.dims, wrapBuilt.pack),
-      BK.wrapCoverCss(wrapBuilt.design, wrapBuilt.dims));
+      BK.wrapCoverCss(wrapBuilt.design, wrapBuilt.dims),
+      wrapBuilt.meta.title + ' — KDP wrap cover');
+  }
+
+  function syncPadBtn() {
+    var btn = $('pc-pad-btn');
+    if (!btn) return;
+    btn.textContent = padPageOn
+      ? '✓ “Great Job!” pad page is ON (added when the count is odd)'
+      : 'Add a “Great Job!” pad page (makes the page count even)';
   }
 
   /* ================= print check ================= */
@@ -1855,6 +2045,43 @@ if (typeof module !== 'undefined' && module.exports) {
         ? ' — enough for an Amazon KDP paperback (24 pages or more).'
         : ' — Amazon KDP paperbacks need at least 24 pages. Add ' + (24 - pages) + ' more pages: raise the “How many” numbers on the Build tab.') +
       '</span></div>';
+    /* even page counts: KDP binds paperbacks from an even
+       count — an odd count gets a blank page added by KDP
+       itself, in a place the buyer cannot control */
+    if (pages % 2 === 1) {
+      rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Odd page count.</b> ' +
+        'KDP adds a blank page at the end of an odd-count book. ' +
+        (padPageOn
+          ? 'Your “Great Job!” pad page is ON — press Generate and it fills that page with a celebration page instead.'
+          : 'Turn on the “Great Job!” pad page below and it fills that page with a celebration page instead of a blank.') +
+        '</span></div>';
+    } else {
+      rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span><b>Even page count</b> — exactly what a KDP paperback wants' +
+        (padPageOn ? ' (the pad page only joins in when the count would be odd)' : '') + '.</span></div>';
+    }
+    /* per-page overflow: measure the built preview pages
+       against the trim's printable height — a page taller
+       than its frame would spill in print */
+    if (builtBook && preview.pages.length) {
+      var limitPx = BK.contentHeightMm(opts.trim) * (96 / 25.4);
+      var over = [];
+      preview.pages.forEach(function (p, i) {
+        if (p.offsetHeight > limitPx + 6) over.push(i + 1);
+      });
+      if (over.length) {
+        rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Page overflow:</b> preview page' +
+          (over.length === 1 ? '' : 's') + ' ' + over.join(', ') + ' run(s) taller than the printable area and could spill in print. ' +
+          'Lower the “How many” numbers a little, or pick the “Roomy” strip size.</span></div>';
+      } else {
+        rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span><b>No page overflows</b> — every page fits its printable area.</span></div>';
+      }
+    }
+    /* Chrome print-dialog guide: the settings that make
+       the browser PDF come out at true size with the
+       cover colours intact and no browser furniture */
+    rows += '<div class="pc-row pc-info"><span class="pc-ic">i</span><span><b>When the print window opens, use:</b> ' +
+      'Destination <b>“Save as PDF”</b> · Margins <b>“None”</b> · Scale <b>100%</b> · ' +
+      '<b>tick</b> “Background graphics” · <b>untick</b> “Headers and footers”.</span></div>';
     var T = BK.TRIMS[opts.trim] || BK.TRIMS.letter;
     rows += '<div class="pc-row pc-info"><span class="pc-ic">i</span><span>Page size <b>' + T.label + '</b> · KDP cover paper: <b>' +
       (paper === 'cream' ? 'Cream' : 'White') + '</b> · the book’s folded edge (spine) would be <b>' + dims.spineIn.toFixed(2) + ' in</b> wide · whole cover ' +
@@ -1865,18 +2092,37 @@ if (typeof module !== 'undefined' && module.exports) {
     var cum = C.phsCumulative(draft.level);
     var usedKeys = {};
     var usedCount = 0;
+    var totalCount = 0;
+    function countSentence(text) {
+      if (!text) return;
+      totalCount++;
+      var k = E.normalizeSentenceKey(text);
+      if (!usedKeys[k]) { usedKeys[k] = true; usedCount++; }
+    }
     draft.sections.forEach(function (s) {
       s.items.forEach(function (it) {
-        if (it.sentence) {
-          var k = E.normalizeSentenceKey(it.sentence);
-          if (!usedKeys[k]) { usedKeys[k] = true; usedCount++; }
+        /* every printed sentence counts (re-fix R4):
+           strip sentences, comprehension passages AND
+           sequence steps — the old meter counted strips
+           only, so its "none of them repeats" claim was
+           false whenever a story step repeated a strip
+           sentence (~34% of books) */
+        if (it.sentence) countSentence(it.sentence);
+        if (it.type === 'comp' && it.passage) {
+          it.passage.split(/(?<=[.!])\s+/).forEach(function (x) { if (x) countSentence(x); });
+        }
+        if (it.type === 'seq') {
+          (it.correctOrder || it.printed || []).forEach(function (st) { countSentence(st.s); });
         }
       });
     });
     var pairSpace = cum.templates.length * Math.max(1, cum.nouns.length);
     var pct = Math.min(100, Math.round(100 * usedCount / Math.max(1, pairSpace)));
+    var repeatNote = totalCount > usedCount
+      ? ' — ' + (totalCount - usedCount) + ' of the ' + totalCount + ' printed sentences repeat an earlier one (a little repetition is good practice for new readers).'
+      : ' — none of them repeats.';
     rows += '<div class="pc-row pc-info"><span class="pc-ic">i</span><span style="flex:1">This book uses <b>' + usedCount +
-      ' different sentences</b> — none of them repeats. They are built from ' + cum.nouns.length + ' reading words and ' +
+      ' different sentences</b>' + repeatNote + ' They are built from ' + cum.nouns.length + ' reading words and ' +
       cum.templates.length + ' sentence patterns at this level.' +
       '<span class="pc-meter"><i style="width:' + pct + '%"></i></span></span></div>';
     /* shortfalls: an activity that delivered fewer items
@@ -1887,11 +2133,32 @@ if (typeof module !== 'undefined' && module.exports) {
       draft.sections.forEach(function (s) { if (s.activity.id === a.id) sec = s; });
       var got = sec ? sec.items.length : 0;
       if (got < a.count) {
+        /* cause-neutral wording (re-fix R1): the old text
+           always blamed level supply ("this level only has
+           N different ones") — a shortfall can also come
+           from a generation mix that a fresh Generate
+           resolves, so the warning must not state a cause
+           it cannot know */
         rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>' +
-          escapeHtml(C.phsActivityById(a.id).name) + ':</b> you asked for ' + a.count + ', but this level only has ' +
-          got + ' different ones — so the book uses ' + got + '. Lower the number, or add your own sentences on the Build tab.</span></div>';
+          escapeHtml(C.phsActivityById(a.id).name) + ':</b> you asked for ' + a.count + ', but only ' +
+          got + ' could be made for this book — so the book uses ' + got + '. Lower the number, press Generate to try a fresh mix, or add your own sentences on the Build tab.</span></div>';
       }
     });
+    /* own-sentence level warnings: words the buyer typed
+       that this level has not taught yet — the sentences
+       carrying them cannot be sounded out completely at
+       this level */
+    var warnSet = {};
+    draft.sections.forEach(function (s) {
+      s.items.forEach(function (it) {
+        (it.warnWords || []).forEach(function (w) { warnSet[w] = true; });
+      });
+    });
+    var warnList = Object.keys(warnSet);
+    if (warnList.length) {
+      rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Your own sentences:</b> these words are not taught yet at this level, so those sentences cannot be sounded out completely here: ' +
+        warnList.map(escapeHtml).join(', ') + '. Edit them on the Build tab, or use them in a higher-level book.</span></div>';
+    }
     rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span>Answer keys are drawn from the printed pages themselves — they always match.</span></div>';
     body.innerHTML = rows;
   }
@@ -1929,7 +2196,13 @@ if (typeof module !== 'undefined' && module.exports) {
      so the list never floods). */
   function autoSaveProject(name) {
     if (!draft) return;
-    var list = loadProjects().filter(function (p) { return !p.auto; });
+    /* keep every manual save plus the SIX most recent
+       auto-saves — an earlier version deleted all previous
+       auto books, so "My Books" only ever held the latest */
+    var all = loadProjects();
+    var manuals = all.filter(function (p) { return !p.auto; });
+    var autos = all.filter(function (p) { return p.auto; }).slice(0, 5);
+    var list = manuals.concat(autos);
     list.unshift({ name: name, savedAt: new Date().toLocaleString(), auto: true, state: readState() });
     saveProjects(list.slice(0, 24));
     renderProjects();
@@ -1979,7 +2252,7 @@ if (typeof module !== 'undefined' && module.exports) {
       customWords: customWords.map(function (cw) {
         return { w: cw.w, img: cw.img, c: cw.c, level: cw.level };
       }),
-      picRotation: { last: Object.assign({}, picRotation.last), nonce: picRotation.nonce, sbNext: picRotation.sbNext },
+      picRotation: { last: Object.assign({}, picRotation.last), nonce: picRotation.nonce, sbNext: picRotation.sbNext, builds: picRotation.builds || 0 },
       seedVariant: seedVariant,
       draft: draft,
       designId: $('design-select').value,
@@ -1989,7 +2262,8 @@ if (typeof module !== 'undefined' && module.exports) {
       inkSaver: $('inksaver-on').checked, bw: $('bw-on').checked,
       theme: themeFilter,
       density: $('density-select').value, rowStyle: $('rowstyle-select').value,
-      markStyle: $('markstyle-select').value
+      markStyle: $('markstyle-select').value,
+      padPage: padPageOn
     };
   }
 
@@ -2003,7 +2277,7 @@ if (typeof module !== 'undefined' && module.exports) {
     customPics = st.customPics || {};
     customWords = st.customWords || [];
     if (st.picRotation && st.picRotation.last) {
-      picRotation = { last: st.picRotation.last, nonce: st.picRotation.nonce || 0, sbNext: st.picRotation.sbNext === 'svg' ? 'svg' : 'storybook' };
+      picRotation = { last: st.picRotation.last, nonce: st.picRotation.nonce || 0, sbNext: st.picRotation.sbNext === 'svg' ? 'svg' : 'storybook', builds: st.picRotation.builds || 0 };
       savePicRotation();
     }
     populateWordSelect();
@@ -2016,7 +2290,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateLevelChrome();
     renderLevelCards();
     renderPackCards();
-    $('design-select').value = st.designId || 'bohorainbow';
+    $('design-select').value = st.designId || 'meadowcat';
     $('trim-select').value = st.trim || 'letter';
     $('in-business').value = st.business || 'Songlap Deals';
     $('cover-on').checked = st.cover !== false;
@@ -2026,6 +2300,8 @@ if (typeof module !== 'undefined' && module.exports) {
     $('density-select').value = st.density || 'comfortable';
     $('rowstyle-select').value = st.rowStyle || 'cards';
     $('markstyle-select').value = st.markStyle || 'circle';
+    padPageOn = !!st.padPage;
+    syncPadBtn();
     updateDesignChrome();
     draft = st.draft || null;
     /* A state saved AFTER the buyer changed selections but
@@ -2095,7 +2371,7 @@ if (typeof module !== 'undefined' && module.exports) {
       opt.value = d.id; opt.textContent = d.name;
       dSel.appendChild(opt);
     });
-    dSel.value = 'bohorainbow';
+    dSel.value = 'meadowcat';
     var pSel = $('pack-select');
     C.PHS_PICTURE_PACKS.forEach(function (p) {
       var opt = document.createElement('option');
@@ -2106,9 +2382,23 @@ if (typeof module !== 'undefined' && module.exports) {
     pSel.addEventListener('change', function () { updatePackChrome(); markDirty(); });
     loadPicRotation();
     $('shuffle-pics-btn').addEventListener('click', function () {
-      picRotation.nonce++;
+      if (!draft || draft.artStyle !== 'svg') return;
+      var prevSlots = draftPicSlots(draft);
+      var prevStyle = draft.artStyle;
+      /* change ONLY the picture seed; retry (max 10) until
+         at least half of the multi-variant slots actually
+         show a different picture — a shuffle that changes
+         almost nothing is not a shuffle */
+      for (var t = 0; t < 10; t++) {
+        picRotation.nonce = (picRotation.nonce || 0) + 1;
+        generateDraft(null, {
+          picSeed: (picRotation.builds || 0) + ':' + picRotation.nonce,
+          artStyle: prevStyle
+        });
+        if (shuffleChangeRatio(prevSlots, draftPicSlots(draft)) >= 0.5) break;
+      }
       savePicRotation();
-      generateDraft('Pictures shuffled — every word with more than one picture now uses a different one.');
+      $('editor-status').textContent = 'Pictures shuffled — the pictures changed, the words and answers are the same.';
     });
 
     document.querySelectorAll('.tab-btn').forEach(function (b) {
@@ -2116,6 +2406,10 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     lvSel.addEventListener('change', function () { updateLevelChrome(); populateWordSelect(); renderThemeChips(); markDirty(); });
     $('in-title').addEventListener('change', markDirty);
+    $('in-title').addEventListener('input', function () { refreshTitleWarn('in-title', 'title-warn'); });
+    $('wrap-title').addEventListener('input', function () { refreshTitleWarn('wrap-title', 'wrap-title-warn'); });
+    refreshTitleWarn('in-title', 'title-warn');
+    refreshTitleWarn('wrap-title', 'wrap-title-warn');
     $('in-child').addEventListener('change', markDirty);
     $('custom-text').addEventListener('change', markDirty);
     $('newset-btn').addEventListener('click', function () {
@@ -2134,6 +2428,7 @@ if (typeof module !== 'undefined' && module.exports) {
        the silent flag */
     $('build-btn').addEventListener('click', function () { doBuild(); });
     $('print-btn').addEventListener('click', doPrint);
+    $('print-interior-btn').addEventListener('click', doPrintInterior);
     $('png-btn').addEventListener('click', doPng);
     ['wrap-pages', 'wrap-paper', 'wrap-trim'].forEach(function (id) {
       $(id).addEventListener('change', updateWrapDims);
@@ -2186,9 +2481,20 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     window.addEventListener('resize', layoutPreviewScale);
 
+    /* pad-page toggle (Print-Check panel) */
+    $('pc-pad-btn').addEventListener('click', function () {
+      padPageOn = !padPageOn;
+      syncPadBtn();
+      scheduleAutosave();
+      if (builtBook) {
+        $('build-status').textContent = 'Pad page ' + (padPageOn ? 'ON' : 'OFF') +
+          ' — press “Generate my book” to rebuild with the new page count.';
+      }
+      updatePrintCheck();
+    });
+
     /* print check -> wrap builder one-click sync */
-    $('pc-sync-btn').addEventListener('click', function () {
-      if (!draft) return;
+    $('pc-sync-btn').addEventListener('click', function () {      if (!draft) return;
       var pages = builtBook ? builtBook.book.pageCount : BK.estimatePageCount(draft, readBookOpts());
       $('wrap-pages').value = pages;
       updateWrapDims();
@@ -2202,7 +2508,7 @@ if (typeof module !== 'undefined' && module.exports) {
     /* series builder + listing kit + phone action bar */
     $('series-build-btn').addEventListener('click', buildSeries);
     $('series-print-btn').addEventListener('click', function () {
-      if (seriesDoc) printDocument(seriesDoc.html, seriesDoc.css);
+      if (seriesDoc) printDocument(seriesDoc.html, seriesDoc.css, seriesDoc.title);
     });
     document.querySelectorAll('.lk-copy').forEach(function (btn) {
       btn.addEventListener('click', function () { copyListingText(btn.dataset.copy, btn); });

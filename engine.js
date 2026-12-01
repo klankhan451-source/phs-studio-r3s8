@@ -119,21 +119,120 @@ function picCandidates(C, pack, noun) {
   return out;
 }
 
-function picFor(C, packId, noun, customPics, variantSel) {
+/* Canonical picture for a word: ONE illustration family
+   for the whole book — Twemoji first (the flattest, most
+   consistent of the three open sets), then Noto, then
+   Fluent — with hand-picked exceptions where another set's
+   picture is unmistakably clearer for a young child (jam:
+   the Fluent jar reads as a jam jar, not an empty glass;
+   bug: the Noto caterpillar is naturally green, while
+   Twemoji's is purple). No rotation across sets between
+   books: mixing Noto/Twemoji/Fluent in one book is the
+   single biggest "looks generated" tell (Gemini, ChatGPT
+   and KDP-seller research all agree). */
+var PHS_PIC_EXCEPTION = { jam: 'jam_3.svg', bug: 'bug_1.svg' };
+function canonicalLibPic(C, noun) {
+  var lib = (C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || [];
+  if (!lib.length) return null;
+  var ex = PHS_PIC_EXCEPTION[noun.w];
+  if (ex) {
+    for (var i = 0; i < lib.length; i++) {
+      if (lib[i].src.indexOf(ex) !== -1) return lib[i].src;
+    }
+  }
+  var order = ['twemoji', 'noto', 'fluent'];
+  for (var o = 0; o < order.length; o++) {
+    for (var j = 0; j < lib.length; j++) {
+      if (lib[j].via === order[o]) return lib[j].src;
+    }
+  }
+  return lib[0].src;
+}
+
+/* The book's resolved art style for an artwork pack
+   (fix 2026-12-01 step 4): the style is chosen ONCE per
+   book, never per word. 'storybook' = the tool's own
+   watercolour PNGs; 'svg' = the illustrated SVG library.
+   A style is only eligible when it covers EVERY noun of
+   the book's level bank (checked by the caller when the
+   book is built); a word missing from the resolved style
+   is a recorded fallback (bookData.artFallbacks), never
+   a silent style swap. Emoji packs resolve to null —
+   their per-word emoji variants are already one style. */
+function resolveArtStyle(C, packId, levelId, requested) {
+  var pack = (C && C.phsPicturePackById && packId) ? C.phsPicturePackById(packId) : null;
+  if (!pack || !(pack.illustrated || pack.storybook)) return null;
+  var nouns = C.phsCumulative(levelId).nouns;
+  function covers(style) {
+    return nouns.every(function (n) {
+      if (style === 'storybook') return !!(C.PHS_STORYBOOK && C.PHS_STORYBOOK[n.w]);
+      return !!((C.PHS_PIC_LIB && C.PHS_PIC_LIB[n.w]) || []).length;
+    });
+  }
+  if (pack.storybook) {
+    if (requested === 'storybook' || requested === 'svg') {
+      if (covers(requested)) return requested;
+      var other = requested === 'storybook' ? 'svg' : 'storybook';
+      return covers(other) ? other : 'svg';
+    }
+    return covers('storybook') ? 'storybook' : 'svg';
+  }
+  return 'svg';
+}
+
+/* The ordered picture list for one word in one resolved
+   style: the storybook style has exactly one picture per
+   word; the SVG style has the word's library variants in
+   canonical family order (the canonical picture first,
+   so occurrence 0 reproduces the pre-fix look). */
+function picListForStyle(C, noun, style) {
+  if (!noun || !style) return [];
+  if (style === 'storybook') {
+    return (C.PHS_STORYBOOK && C.PHS_STORYBOOK[noun.w])
+      ? ['assets/storybook/' + noun.w + '.png'] : [];
+  }
+  var lib = ((C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || []).slice();
+  if (!lib.length) return [];
+  var canon = canonicalLibPic(C, noun);
+  lib.sort(function (a, b) {
+    return (a.src === canon ? 0 : 1) - (b.src === canon ? 0 : 1);
+  });
+  return lib.map(function (v) { return v.src; });
+}
+
+function picFor(C, packId, noun, customPics, variantSel, occ) {
   if (!noun) return '';
   if (customPics && customPics[noun.w]) return customPics[noun.w];
   var pack = (C && C.phsPicturePackById && packId) ? C.phsPicturePackById(packId) : null;
   if (pack && (pack.illustrated || pack.storybook)) {
+    /* NEW MODEL (fix 2026-12-01 step 4): the selection
+       carries the book's picSeed + resolved art style.
+       The variant for a word is a pure function of
+       (picSeed, word, occurrence): the FNV-1a hash picks
+       the starting variant and each further PRINTED
+       occurrence of the word cycles to the next variant,
+       so repeats of a word inside one book show different
+       artwork instead of the same file again. Same seeds
+       -> same pictures, always; no Math.random anywhere. */
+    if (variantSel && variantSel.__picSeed != null && variantSel.__style) {
+      var list = picListForStyle(C, noun, variantSel.__style);
+      if (list.length) {
+        var start = hashSeedString(String(variantSel.__picSeed) + '|' + noun.w) % list.length;
+        var o = occ == null ? 0 : occ;
+        return list[(start + o) % list.length];
+      }
+      /* word missing from the resolved style: recorded by
+         the caller in bookData.artFallbacks; resolve from
+         the other style so the book still prints */
+      var otherStyle = variantSel.__style === 'storybook' ? 'svg' : 'storybook';
+      var other = picListForStyle(C, noun, otherStyle);
+      if (other.length) return other[0];
+    }
+    /* LEGACY MODEL (pre-fix books and editor state): the
+       per-word index selection + book-level __src, kept
+       byte-compatible so books saved before the fix
+       re-render with the pictures they were saved with. */
     var idx = variantSel && variantSel[noun.w] != null ? variantSel[noun.w] : 0;
-    /* Book-level art source (Storybook pack): when the
-       selection carries __src ('storybook' or 'svg'), EVERY
-       word in the book uses that one source — the watercolour
-       storybook art throughout, or the illustrated SVG art
-       throughout — so a single book never mixes the two
-       styles on a page. Consecutive books alternate __src
-       (the app flips it per build), which keeps the owner's
-       book-to-book rotation without word-by-word mixing.
-       The per-word index still rotates the SVG variant. */
     var src = pack.storybook && variantSel ? variantSel.__src : null;
     if (src === 'storybook' || src === 'svg') {
       var lib = (C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || [];
@@ -141,17 +240,16 @@ function picFor(C, packId, noun, customPics, variantSel) {
         return 'assets/storybook/' + noun.w + '.png';
       }
       if (lib.length) {
-        return lib[((idx % lib.length) + lib.length) % lib.length].src;
+        return canonicalLibPic(C, noun);
       }
       if (C.PHS_STORYBOOK && C.PHS_STORYBOOK[noun.w]) {
         return 'assets/storybook/' + noun.w + '.png';
       }
-      /* no artwork at all for this word: fall through to
-         the pack's emoji variant / the bank emoji */
     } else {
       var cands = picCandidates(C, pack, noun);
       if (cands.length) {
-        return cands[((idx % cands.length) + cands.length) % cands.length];
+        if (cands[0].indexOf('storybook') !== -1) return cands[0];
+        return canonicalLibPic(C, noun) || cands[0];
       }
     }
   }
@@ -274,6 +372,9 @@ function fillTemplate(C, levelId, template, rng, ctx) {
     if (context.article && (mass.indexOf(n.w) !== -1 || pluralForms.indexOf(n.w) !== -1)) return false;
     if (context.isSubject && pluralForms.indexOf(n.w) !== -1) return false;
     if (context.plural && mass.indexOf(n.w) !== -1) return false;
+    /* "has a {noun}" takes only ownable nouns (fix
+       2026-12-01 step 3): never "has a sea / day / corn" */
+    if (context.hasA && C.phsOwnable && !C.phsOwnable(n)) return false;
     return true;
   }
   function takeNoun(context) {
@@ -327,7 +428,10 @@ function fillTemplate(C, levelId, template, rng, ctx) {
         case '{noun}': {
           var context = {
             article: /(^|\s)(a|an) $/.test(prefix) || /a \{adj\} $/.test(prefix),
-            isSubject: /^ is /.test(suffix)
+            isSubject: /^ (is|was) /.test(suffix),
+            /* "has that {noun}" takes only ownable nouns
+               too (re-fix R2 — "has that sea") */
+            hasA: /\bhas (an?|that) $/.test(prefix)
           };
           var n0 = takeNoun(context);
           if (!target) { target = n0; fills.noun = n0; } else if (!fills.noun2) { fills.noun2 = n0; }
@@ -336,7 +440,7 @@ function fillTemplate(C, levelId, template, rng, ctx) {
         case '{noun2}': {
           var n2 = takeNoun({
             article: /(^|\s)(a|an) $/.test(prefix) || /a \{adj\} $/.test(prefix),
-            isSubject: /^ is /.test(suffix)
+            isSubject: /^ (is|was) /.test(suffix)
           });
           fills.noun2 = n2;
           return n2.w;
@@ -355,6 +459,13 @@ function fillTemplate(C, levelId, template, rng, ctx) {
         default: return slot;
       }
     });
+  /* article agreement post-pass (fix 2026-12-01 step 3):
+     the templates write "a {noun}" / "an {noun}" blindly,
+     which printed "I see a egg" whenever the article and
+     the noun's first sound disagreed. The article follows
+     the word that actually follows it. */
+  text = text.replace(/\ba (?=[aeiouAEIOU])/g, 'an ')
+             .replace(/\ban (?=[bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ])/g, 'a ');
   return { sentence: text, target: target, template: template, fills: fills };
 }
 
@@ -434,15 +545,7 @@ function verbUse(C, template, slot, fills) {
    intransitive verbs never take an object, "to the
    {place}" needs a movement verb, a noun never verbs
    itself — "The rain can rain"). Verbs with no frame entry
-   are left alone (the frames cover the whole bank).
-   Fix round 3 adds: adjective fit judged per noun where a
-   class is too coarse ("The crab was thick", "Tim is
-   soft"), preposition-aware place fit ("The hat is in the
-   mat", "The grass is on the grass"), verb object/subject
-   noun lists ("pat the jam", "dab the tag", "The crab can
-   wag"), and the rideable-noun rule for the baked-in
-   template "{name} can go on the {noun}" ("Fred can go on
-   the clock"). */
+   are left alone (the frames cover the whole bank). */
 function semanticCheck(C, levelId, template, fills) {
   if (!fills) return true;
   var frames = C.PHS_VERB_FRAMES || {};
@@ -464,7 +567,7 @@ function semanticCheck(C, levelId, template, fills) {
      still wrong. Same subject resolution as the emotion
      rule; the content module owns the fit table. */
   if (fills.adj && C.PHS_ADJ_FIT && C.PHS_ADJ_FIT[fills.adj] && C.phsAdjFit) {
-    var adjOk = function (noun) { return !!noun && C.phsAdjFit(fills.adj, nounClassOf(C, noun), noun.w); };
+    var adjOk = function (noun) { return !!noun && C.phsAdjFit(fills.adj, nounClassOf(C, noun)); };
     var asubj = adjectiveSubject(template, fills);
     if (asubj === 'both') {
       if (!adjOk(fills.noun) || !adjOk(fills.noun2)) return false;
@@ -476,30 +579,65 @@ function semanticCheck(C, levelId, template, fills) {
       if (!adjOk(asubj)) return false;
     }
   }
-  /* place fit (fix round 2, preposition-aware in round 3):
-     a noun resting on / in a place must physically fit it
-     — no bus on a tent, no wax on a net, no hat IN a flat
-     mat, no noun on itself. The preposition is read from
-     the template, so "on" demands a surface and "in"
-     demands a container or area. Covers the on / in
-     templates at every level, including "There is a
-     {noun} in the {place}" and "{nounPl} are in the
-     {place}"; motion ("to the {place}") and "at the
-     {place}" are the verb frames' business, not this. */
-  if (fills.place && C.phsPlaceFit) {
-    var placeMatch = / (on|in) the \{place\}/.exec(template);
-    if (placeMatch) {
+  /* place fit (fix 2026-12-01 step 3, replacing the
+     round-2 class rule): the noun LOCATED by the sentence
+     must physically fit the place FOR THE EXACT
+     PREPOSITION PRINTED — in / on / up on / at are
+     different claims. The typed gate is content's
+     phsFits (noun tags x ground tags); the old
+     preposition-blind phsPlaceFit allowed ~4 of every 5
+     possible combos, including "The soap is in the
+     tree" and "The bus is in the van". Covers template
+     sentences and (via the same function) the
+     comprehension builder. A second located noun
+     ("{noun} and the {noun2} are in the {place}") is
+     checked too. */
+  if (fills.place && C.phsFits) {
+    var pm = / (up on|in|on|at) the \{place\}/.exec(template);
+    if (pm) {
       var psubj = fills.noun || fills.nounPl;
-      if (psubj && !C.phsPlaceFit(psubj, fills.place, placeMatch[1])) return false;
+      if (psubj && !C.phsFits(psubj, pm[1], fills.place)) return false;
+      if (fills.noun2 && /\{noun2\}/.test(template) && !C.phsFits(fills.noun2, pm[1], fills.place)) return false;
     }
   }
-  /* rideable nouns (fix round 3): the baked-in template
-     "{name} can go on the {noun}" names no {verb} slot, so
-     the verb frames never see it — a child can go on a bus,
-     a log or a slide, never on a clock or a cub. */
-  if (fills.noun && template.indexOf('go on the {noun}') !== -1) {
-    if (nounClassOf(C, fills.noun) !== 'transport' &&
-        ['log', 'slide', 'sled'].indexOf(fills.noun.w) === -1) return false;
+  /* "has a {noun}" (fix step 3): the owned noun must be
+     ownable — countable, holdable, not a place, time or
+     body of water ("Jay has a sea / a day / a corn").
+     "has that {noun}" is the same ownership claim with a
+     demonstrative (re-fix R2: the Level 4 template slipped
+     past this gate — "Tom has that sea / that lake"). */
+  if (C.phsOwnable) {
+    if (/\bhas an? \{noun\}/.test(template) && fills.noun && !C.phsOwnable(fills.noun)) return false;
+    if (/\bhas an? \{noun2\}/.test(template) && fills.noun2 && !C.phsOwnable(fills.noun2)) return false;
+    if (/\bhas that \{noun\}/.test(template) && fills.noun && !C.phsOwnable(fills.noun)) return false;
+    if (/\bhas that \{noun2\}/.test(template) && fills.noun2 && !C.phsOwnable(fills.noun2)) return false;
+    /* "We have a {adj} {noun}" is the same ownership
+       claim with an adjective in between ("We have a
+       brown lake" is the failure this stops) */
+    if (/\bhave an? \{adj\} \{noun\}/.test(template) && fills.noun && !C.phsOwnable(fills.noun)) return false;
+  }
+  /* abstract and place nouns cannot be located, sat
+     upon or kept company (fix step 3): "Where is the
+     morning?", "What is on the day?", "The morning is
+     with Dan", "The farm is with Sam" — times of day
+     and places are not things in places or companions.
+     Sky and water-body nouns join the "is with" ban
+     (re-fix R2 hand-check: "The rainbow is with Chad",
+     "The sea is with Dan" — weather and seas are not
+     companions either). */
+  if (fills.noun && C.phsNounTags) {
+    var ntags = C.phsNounTags(fills.noun);
+    if (ntags.abstract && (/^Where is the \{noun\}\?/.test(template) ||
+        /^What is (on|in) the \{noun\}\?/.test(template))) return false;
+    if ((ntags.abstract || ntags.placeLike || ntags.sky || ntags.waterBody) && /\{noun\} is with /.test(template)) return false;
+  }
+  /* "can go on the {noun}" is a ride (fix step 3): the
+     mount must be a vehicle or a big animal — never a
+     bird, a corn or a sprout */
+  if (/can go on the \{noun\}/.test(template) && fills.noun && C.phsNounTags) {
+    var mtags = C.phsNounTags(fills.noun);
+    var rideable = mtags.vehicle || (nounClassOf(C, fills.noun) === 'animal' && mtags.size >= 3);
+    if (!rideable) return false;
   }
   var okAll = true;
   [['{verb}', fills.verb], ['{verb2}', fills.verb2]].forEach(function (pair) {
@@ -510,18 +648,24 @@ function semanticCheck(C, levelId, template, fills) {
     if (!use) return;
     if (use.subjectNoun && use.subjectNoun.w === pair[1]) { okAll = false; return; }
     if (!classAllowed(frame.s, use.subjectClass)) { okAll = false; return; }
-    /* verb noun lists (fix round 3): a class can say
-       "animals wag", but only tailed animals really do —
-       and only dogs and foxes bark. */
-    var subjList = C.PHS_VERB_SUBJECT_NOUNS && C.PHS_VERB_SUBJECT_NOUNS[pair[1]];
-    if (subjList && use.subjectNoun && subjList.indexOf(use.subjectNoun.w) === -1) { okAll = false; return; }
     if (use.object) {
       if (!frame.o || !classAllowed(frame.o, use.objectClass)) okAll = false;
-      /* you can pat an animal, but not a rat; you can dab
-         jam, but not a tag — the object noun lists narrow
-         the frame's classes for the pickiest verbs. */
-      var objList = C.PHS_VERB_OBJECT_NOUNS && C.PHS_VERB_OBJECT_NOUNS[pair[1]];
-      if (objList && objList.indexOf(use.object.w) === -1) okAll = false;
+      else if (C.phsNounTags) {
+        var otags = C.phsNounTags(use.object);
+        /* ungraspable objects (re-fix R2): the sky, a body
+           of water, a time of day and a PLACE can never be
+           a verb's direct object — the class frames let
+           them through wherever 'nature' / 'home' is an
+           allowed object class ("dig the rainbow", "dig
+           the cloud", "cut the sun", "scrub the sea",
+           "chop the beach", "wash the shop") */
+        if (otags.sky || otags.waterBody || otags.abstract || otags.placeLike) okAll = false;
+        /* ride needs a mount (re-fix R2): a vehicle, or an
+           animal big enough to carry a rider — the same
+           size rule as "can go on the {noun}" above; the
+           bare frame allowed "Fred can ride the ant" */
+        else if (pair[1] === 'ride' && use.objectClass === 'animal' && (otags.size || 2) < 3) okAll = false;
+      }
     } else {
       if (!frame.i) okAll = false;
       else if (use.motion && !frame.m) okAll = false;
@@ -588,6 +732,9 @@ function generateSentence(C, levelId, rng, usedSet, ctx) {
     if (ctx && filled.target && ctx.pairs[filled.template + '|' + filled.target.w]) continue;
     var key = normalizeSentenceKey(filled.sentence);
     if (usedSet && usedSet[key]) continue;
+    /* blocklist (fix step 3, layer 1): known-bad sentences
+       never print, whatever the gates think */
+    if ((C.PHS_SENTENCE_BLOCKLIST || []).indexOf(key) !== -1) continue;
     var v = validateSentence(filled.sentence, levelId, C);
     if (!v.ok) continue; // should not happen — banks are the truth; belt & braces
     if (!semanticCheck(C, levelId, filled.template, filled.fills)) continue;
@@ -616,28 +763,85 @@ function generateSentence(C, levelId, rng, usedSet, ctx) {
    picture twice. With a book context, the least-used
    pictures in the book are preferred. Returns [] when the
    category cannot supply two clean distractors. */
+/* The next PRINTED occurrence index of a word in this
+   book (fix 2026-12-01 step 4): picFor cycles a word's
+   variants by occurrence, so the counter may only move
+   when a picture is actually committed to an item —
+   speculative probes always read occurrence 0. */
+function nextPicOcc(ctx, word) {
+  if (!ctx || !ctx.picOcc) return 0;
+  var o = ctx.picOcc[word] || 0;
+  ctx.picOcc[word] = o + 1;
+  return o;
+}
+
+/* ---------- book-wide target ledger (fix step 5) ----------
+   Which words may be a strip's target, and how often.
+   The pre-fix rule reset the usage map per section, so a
+   small level bank repeated the same words in every
+   activity. Now targetUse is BOOK-WIDE: targets are
+   chosen least-used-first under a soft cap
+   (ceil(targetSlots / poolWords)); the cap relaxes in
+   logged tiers only when generation is running out of
+   attempts, and a word never repeats WITHIN one activity
+   unless that activity's whole pool is exhausted. */
+function targetPoolWords(C, levelId) {
+  return C.phsCumulative(levelId).nouns.filter(function (n) {
+    return nounsInCategory(C, levelId, n.c).length >= 3 && !PHS_NO_PICTURE_TARGET[n.w];
+  });
+}
+function ledgerAccepts(C, levelId, ctx, word, attempt) {
+  if (!ctx || !ctx.targetUse) return true;
+  if (ctx.sectionTargets && ctx.sectionTargets[word] && !targetPoolExhausted(C, levelId, ctx)) {
+    return false; /* never repeat a word within one activity */
+  }
+  var poolSize = Math.max(1, targetPoolWords(C, levelId).length);
+  var slots = ctx.targetSlots || 12;
+  var softCap = Math.max(1, Math.ceil(slots / poolSize));
+  var hardCap = softCap + 1;
+  var used = ctx.targetUse[word] || 0;
+  if (used < softCap) return true;
+  if (used < hardCap && attempt >= 60) {
+    if (ctx.ledgerLog) ctx.ledgerLog.push('tier1: ' + word + ' at ' + used + ' (softCap ' + softCap + ')');
+    return true;
+  }
+  if (attempt >= 140) {
+    if (ctx.ledgerLog) ctx.ledgerLog.push('tier2: ' + word + ' at ' + used + ' (hardCap ' + hardCap + ')');
+    return true;
+  }
+  return false;
+}
+
 function distractorsFor(C, levelId, sentence, target, rng, ctx) {
   var packId = ctx ? ctx.pack : null;
   var customs = ctx ? ctx.customPics : null;
   var vsel = ctx ? ctx.picVariants : null;
-  var targetPic = picFor(C, packId, target, customs, vsel);
+  /* probes read occurrence 0: picture VALUES of different
+     words never collide (asset files are per-word), so
+     distinctness checks are variant-independent — the
+     content of a strip must not depend on picSeed */
+  var targetPic = picFor(C, packId, target, customs, vsel, 0);
   var inSentence = {};
   sentenceWords(sentence).forEach(function (w) { inSentence[w.toLowerCase()] = true; });
   var pool = nounsInCategory(C, levelId, target.c).filter(function (n) {
-    return n.w !== target.w && !inSentence[n.w] && picFor(C, packId, n, customs, vsel) !== targetPic;
+    return n.w !== target.w && !inSentence[n.w] && picFor(C, packId, n, customs, vsel, 0) !== targetPic;
   });
   if (pool.length < 2) return [];
   var shuffled = shuffle(pool, rng);
-  if (ctx && ctx.picUse) {
+  if (ctx && ctx.wordPicUse) {
+    /* least-printed WORD first (fix step 4: usage is
+       tracked per word, not per picture value, so a
+       Shuffle can never change which words a strip
+       offers — only how they look) */
     shuffled.sort(function (a, b) {
-      return (ctx.picUse[picFor(C, packId, a, customs, vsel)] || 0) - (ctx.picUse[picFor(C, packId, b, customs, vsel)] || 0);
+      return (ctx.wordPicUse[a.w] || 0) - (ctx.wordPicUse[b.w] || 0);
     });
   }
   var chosen = [];
   var usedPics = {};
   usedPics[targetPic] = true;
   for (var i = 0; i < shuffled.length && chosen.length < 2; i++) {
-    var p = picFor(C, packId, shuffled[i], customs, vsel);
+    var p = picFor(C, packId, shuffled[i], customs, vsel, 0);
     if (usedPics[p]) continue;
     usedPics[p] = true;
     chosen.push(shuffled[i]);
@@ -657,26 +861,42 @@ function exactlyOneMatch(sentence, correctWord, distractors) {
 
 /* ---------- item builders (one activity row each) ---------- */
 
-/* True when every noun that could serve as a picture-strip
-   target at this level (its category has 3+ members) has
-   already been a correct answer in this section — only
-   then may a target noun repeat within the section. */
+/* True when every word that could serve as a picture-
+   strip target at this level has already been a target
+   in THIS section — only then may a target word repeat
+   within the section (fix step 5: the memory is the
+   per-section map now; the book-wide counts live in
+   ctx.targetUse and never reset). */
 function targetPoolExhausted(C, levelId, ctx) {
-  if (!ctx || !ctx.targetUse) return true;
-  var pool = C.phsCumulative(levelId).nouns.filter(function (n) {
-    return nounsInCategory(C, levelId, n.c).length >= 3;
-  });
+  if (!ctx || !ctx.sectionTargets) return true;
+  var pool = targetPoolWords(C, levelId);
   if (!pool.length) return true;
-  return pool.every(function (n) { return !!ctx.targetUse[n.w]; });
+  return pool.every(function (n) { return !!ctx.sectionTargets[n.w]; });
 }
 
-/* Shared success bookkeeping for picture items. */
-function commitPictureItem(ctx, filled, pics) {
+/* Shared success bookkeeping for picture items.
+   wordPics: [{ w, e }] — every picture the item prints,
+   so usage is tracked per word AND per picture value. */
+function commitPictureItem(ctx, filled, wordPics) {
   commitPair(ctx, filled);
   if (!ctx) return;
-  if (filled.target) ctx.targetUse[filled.target.w] = (ctx.targetUse[filled.target.w] || 0) + 1;
-  (pics || []).forEach(function (p) { ctx.picUse[p] = (ctx.picUse[p] || 0) + 1; });
+  if (filled.target) {
+    ctx.targetUse[filled.target.w] = (ctx.targetUse[filled.target.w] || 0) + 1;
+    if (ctx.sectionTargets) ctx.sectionTargets[filled.target.w] = true;
+  }
+  (wordPics || []).forEach(function (wp) {
+    ctx.picUse[wp.e] = (ctx.picUse[wp.e] || 0) + 1;
+    if (ctx.wordPicUse) ctx.wordPicUse[wp.w] = (ctx.wordPicUse[wp.w] || 0) + 1;
+  });
 }
+
+/* Words that must never be the PICTURE TARGET of a strip:
+   their pictures cannot be identified reliably by a child —
+   "garden" renders as a single sunflower in the emoji pack,
+   and "morning" (a time, pictured as a sunrise) is ambiguous
+   against sun/cloud pictures. They still appear inside
+   sentences; they just never carry a picture question. */
+var PHS_NO_PICTURE_TARGET = { garden: true, morning: true };
 
 /* Read & Circle strip: { type:'circle', sentence, correct:{w,e},
    options: [3 noun objects shuffled] } */
@@ -684,9 +904,11 @@ function makeCircleItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
-    /* rotation: a target noun repeats in this section only
-       once the whole target pool has been used */
-    if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
+    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
+    /* book-wide target ledger (fix step 5): least-used
+       first under a soft cap, no repeat within the
+       activity — replaces the per-section reset rule */
+    if (!ledgerAccepts(C, levelId, ctx, filled.target.w, attempt)) continue;
     var ds = distractorsFor(C, levelId, filled.sentence, filled.target, rng, ctx);
     if (ds.length < 2) continue;
     var key = normalizeSentenceKey(filled.sentence);
@@ -696,12 +918,14 @@ function makeCircleItem(C, levelId, rng, usedSet, ctx) {
     var customs = ctx ? ctx.customPics : null;
     var vsel = ctx ? ctx.picVariants : null;
     var options = shuffle([filled.target].concat(ds), rng).map(function (n) {
-      return { w: n.w, e: picFor(C, packId, n, customs, vsel) };
+      return { w: n.w, e: picFor(C, packId, n, customs, vsel, nextPicOcc(ctx, n.w)) };
     });
-    commitPictureItem(ctx, filled, options.map(function (o) { return o.e; }));
+    commitPictureItem(ctx, filled, options);
+    var correctOpt = null;
+    options.forEach(function (o) { if (o.w === filled.target.w) correctOpt = o; });
     return {
       type: 'circle', sentence: filled.sentence,
-      correct: { w: filled.target.w, e: picFor(C, packId, filled.target, customs, vsel) },
+      correct: { w: filled.target.w, e: correctOpt ? correctOpt.e : picFor(C, packId, filled.target, customs, vsel, 0) },
       options: options
     };
   }
@@ -714,15 +938,16 @@ function makeBuilderItem(C, levelId, rng, usedSet, ctx) {
   for (var attempt = 0; attempt < 200; attempt++) {
     var filled = generateSentence(C, levelId, rng, null, ctx);
     if (!filled || !filled.target) continue;
-    if (ctx && ctx.targetUse[filled.target.w] && !targetPoolExhausted(C, levelId, ctx)) continue;
+    if (PHS_NO_PICTURE_TARGET[filled.target.w]) continue;
+    if (!ledgerAccepts(C, levelId, ctx, filled.target.w, attempt)) continue;
     var ds = distractorsFor(C, levelId, filled.sentence, filled.target, rng, ctx);
     if (ds.length < 2) continue;
     var key = normalizeSentenceKey(filled.sentence);
     if (usedSet && usedSet[key]) continue;
     if (usedSet) usedSet[key] = true;
     var packId = ctx ? ctx.pack : null;
-    var pic = { w: filled.target.w, e: picFor(C, packId, filled.target, ctx ? ctx.customPics : null, ctx ? ctx.picVariants : null) };
-    commitPictureItem(ctx, filled, [pic.e]);
+    var pic = { w: filled.target.w, e: picFor(C, packId, filled.target, ctx ? ctx.customPics : null, ctx ? ctx.picVariants : null, nextPicOcc(ctx, filled.target.w)) };
+    commitPictureItem(ctx, filled, [pic]);
     var blanked = filled.sentence.replace(new RegExp('\\b' + filled.target.w + '\\b', 'i'), '______');
     return {
       type: 'builder', sentence: filled.sentence, blanked: blanked,
@@ -755,64 +980,89 @@ function makeCompItem(C, levelId, rng, usedSet, ctx) {
   var vsel = ctx ? ctx.picVariants : null;
   for (var attempt = 0; attempt < 200; attempt++) {
     var name = pick(rng, cum.names);
-    /* the scene noun follows "has a ..." — it must be a
-       countable, singular-form noun (never "has a wax",
-       never "has a feet") */
-    var mass = C.PHS_MASS_NOUNS || [];
-    var pluralForms = C.PHS_PLURAL_NOUNS || [];
+    /* the scene noun follows "has a ..." — it must be an
+       OWNABLE noun (fix 2026-12-01 step 3): countable and
+       holdable, never a mass noun ("has a wax"), never a
+       plural form ("has a feet"), never a place, a time
+       or a body of water ("has a sea / day / garden") */
     var nounPool = cum.nouns.filter(function (n) {
       return nounsInCategory(C, levelId, n.c).length >= 3 &&
-        mass.indexOf(n.w) === -1 && pluralForms.indexOf(n.w) === -1;
+        (!C.phsOwnable || C.phsOwnable(n));
     });
     if (ctx && ctx.themeCats && ctx.themeCats.length) {
       var themedPool = nounPool.filter(function (n) { return ctx.themeCats.indexOf(n.c) !== -1; });
       if (themedPool.length) nounPool = themedPool;
     }
     if (!nounPool.length) return null;
+    /* the passage's adjective must fit the noun: a feeling
+       word (sad / mad / glad) can only describe a person or
+       an animal — never "The can is sad". Computed per noun
+       so the pick below can require a viable pairing. */
+    var adjPoolFor = function (n) {
+      return cum.adjectives.filter(function (a) {
+        if ((C.PHS_EMOTION_ADJS || []).indexOf(a) !== -1 &&
+            !C.phsIsAnimateClass(nounClassOf(C, n))) return false;
+        if (C.PHS_ADJ_FIT && C.PHS_ADJ_FIT[a] && C.phsAdjFit &&
+            !C.phsAdjFit(a, nounClassOf(C, n))) return false;
+        return true;
+      });
+    };
     /* prefer the least-used scene picture in the book; on
        most attempts, prefer nouns introduced AT this level
        so the passage practises the level's own words */
     var pickPool = nounPool;
     var lvlPool = nounPool.filter(function (n) { return levelWordSet(C, levelId)[n.w]; });
     if (lvlPool.length && rng() < 0.75) pickPool = lvlPool;
+    /* R1 fix (re-audit 2026-12-01): only nouns that at
+       least one adjective can describe may enter the pick.
+       At Level 1 the only adjectives are the emotion words
+       sad/mad, which fit animate nouns only — but the
+       book-wide least-used ledger below steered the pick
+       to the non-animate leftovers (map/bag/tag/ham/yam),
+       leaving the adjective pool empty on all 200 attempts
+       so makeCompItem returned null and the whole section
+       silently vanished from ~half of L1 books. Filtering
+       to viable nouns FIRST keeps the ledger's balancing
+       (it still picks least-used) while guaranteeing every
+       attempt can complete. */
+    var viablePool = pickPool.filter(function (n) { return adjPoolFor(n).length > 0; });
+    if (viablePool.length) pickPool = viablePool;
     var noun = pick(rng, pickPool);
-    if (ctx && ctx.picUse) {
-      var minUse = Math.min.apply(null, pickPool.map(function (n) { return ctx.picUse[picFor(C, packId, n, customs, vsel)] || 0; }));
-      var least = pickPool.filter(function (n) { return (ctx.picUse[picFor(C, packId, n, customs, vsel)] || 0) === minUse; });
+    if (ctx && ctx.wordPicUse) {
+      /* least-printed WORD first (fix step 4: per-word
+         usage, so picture choices never depend on which
+         artwork variant a seed happened to pick) */
+      var minUse = Math.min.apply(null, pickPool.map(function (n) { return ctx.wordPicUse[n.w] || 0; }));
+      var least = pickPool.filter(function (n) { return (ctx.wordPicUse[n.w] || 0) === minUse; });
       noun = pick(rng, least);
     }
-    /* the passage's adjective must fit the noun: a feeling
-       word (sad / mad / glad) can only describe a person or
-       an animal — never "The can is sad" */
-    var adjPool = cum.adjectives.filter(function (a) {
-      if ((C.PHS_EMOTION_ADJS || []).indexOf(a) !== -1 &&
-          !C.phsIsAnimateClass(nounClassOf(C, noun))) return false;
-      if (C.PHS_ADJ_FIT && C.PHS_ADJ_FIT[a] && C.phsAdjFit &&
-          !C.phsAdjFit(a, nounClassOf(C, noun), noun.w)) return false;
-      return true;
-    });
+    var adjPool = adjPoolFor(noun);
     if (!adjPool.length) continue;
     var adj = pick(rng, adjPool);
-    var s1 = name + ' has a ' + noun.w + '.';
+    /* the article agrees with the noun's first sound —
+       comp builds its sentences directly, so it applies
+       the same a/an rule as fillTemplate's post-pass
+       (never "has a egg") */
+    var s1 = name + ' has ' + (/^[aeiou]/i.test(noun.w) ? 'an ' : 'a ') + noun.w + '.';
     var s2, place = null;
     if (levelId >= 2) {
-      /* the passage's place must physically fit its noun
-         FOR THE PREPOSITION PRINTED (fix round 2 applied
-         the fit; round 3 made the fit preposition-aware):
-         choose the preposition first, keep only places the
-         noun can rest on / in accordingly, and retry the
-         whole item when neither preposition fits anywhere —
-         never fall back to an unfit place. */
-      var preps = rng() < 0.5 ? ['on', 'in'] : ['in', 'on'];
-      var fitPlaces = [];
-      for (var pi = 0; pi < preps.length && !fitPlaces.length; pi++) {
-        fitPlaces = C.phsPlaceFit
-          ? cum.places.filter(function (p) { return C.phsPlaceFit(noun, p, preps[pi]); })
-          : cum.places;
-        if (fitPlaces.length) place = pick(rng, fitPlaces);
-      }
-      if (!place) continue;
-      s2 = 'The ' + noun.w + ' is ' + preps[pi - 1] + ' the ' + place + '.';
+      /* the passage's place AND preposition must
+         physically fit its noun (fix 2026-12-01 step 3):
+         the place is drawn from places where at least one
+         preposition fits, and the preposition is then
+         chosen from the ones that fit — the old code
+         picked the place by the preposition-blind class
+         rule and flipped a coin between on/in, printing
+         "The soap is in the tree" and "The bus is in the
+         van" */
+      var fitsPreps = function (p) {
+        return ['in', 'on'].filter(function (pr) { return !C.phsFits || C.phsFits(noun, pr, p); });
+      };
+      var fitPlaces = cum.places.filter(function (p) { return fitsPreps(p).length > 0; });
+      place = pick(rng, fitPlaces.length ? fitPlaces : cum.places);
+      var preps = fitsPreps(place);
+      var prep = preps.length ? pick(rng, preps) : (rng() < 0.5 ? 'in' : 'on');
+      s2 = 'The ' + noun.w + ' is ' + prep + ' the ' + place + '.';
     } else {
       s2 = 'The ' + noun.w + ' is ' + adj + '.';
     }
@@ -829,7 +1079,7 @@ function makeCompItem(C, levelId, rng, usedSet, ctx) {
       .map(function (n) { return n.w; });
     nounChoices = shuffle([noun.w].concat(nounChoices), rng);
     var questions = [
-      { label: 'Who', q: 'Who has a ' + noun.w + '?', choices: nameChoices, answer: name },
+      { label: 'Who', q: 'Who has ' + (/^[aeiou]/i.test(noun.w) ? 'an ' : 'a ') + noun.w + '?', choices: nameChoices, answer: name },
       { label: 'What', q: 'What does ' + name + ' have?', choices: nounChoices, answer: noun.w }
     ];
     if (levelId >= 2 && place) {
@@ -850,13 +1100,38 @@ function makeCompItem(C, levelId, rng, usedSet, ctx) {
        never a raw emoji person mixed into illustrated
        scenes; the classic emoji under emoji packs). When
        the noun IS the kid, the girl takes the character
-       spot, so the scene never shows one picture twice. */
-    var nounPic = picFor(C, packId, noun, customs, vsel);
+       spot, so the scene never shows one picture twice.
+       Fix step 5: the character ROTATES between the two
+       child words per comprehension section (seeded by
+       picSeed, never the same child twice in a row) —
+       the pre-fix book led every scene with the same kid
+       picture, 3–4 times per book. Legacy selections
+       (no picSeed) keep the old kid-first rule. */
     var kidNoun = nounByWord(C, 8, 'kid');
-    var charNoun = noun.w === 'kid' ? (nounByWord(C, 8, 'girl') || kidNoun) : kidNoun;
-    var charPic = charNoun ? picFor(C, packId, charNoun, customs, vsel) : '🧒';
+    var girlNoun = nounByWord(C, 8, 'girl');
+    var charNoun = kidNoun;
+    if (ctx && ctx.picSel && ctx.picSel.__picSeed != null && kidNoun && girlNoun) {
+      var childPool = [kidNoun, girlNoun];
+      var cStart = hashSeedString(String(ctx.picSel.__picSeed) + '|child') % childPool.length;
+      charNoun = childPool[(cStart + (ctx.compCount || 0)) % childPool.length];
+      ctx.compCount = (ctx.compCount || 0) + 1;
+      if (charNoun.w === noun.w) {
+        charNoun = childPool.filter(function (c) { return c.w !== noun.w; })[0] || charNoun;
+      }
+    } else if (noun.w === 'kid') {
+      charNoun = girlNoun || kidNoun;
+    }
+    var nounPic = picFor(C, packId, noun, customs, vsel, nextPicOcc(ctx, noun.w));
+    var charPic = charNoun ? picFor(C, packId, charNoun, customs, vsel, nextPicOcc(ctx, charNoun.w)) : '🧒';
     var scene = charPic + ' ' + nounPic;
-    if (ctx) ctx.picUse[nounPic] = (ctx.picUse[nounPic] || 0) + 1;
+    if (ctx) {
+      ctx.picUse[nounPic] = (ctx.picUse[nounPic] || 0) + 1;
+      ctx.picUse[charPic] = (ctx.picUse[charPic] || 0) + 1;
+      if (ctx.wordPicUse) {
+        ctx.wordPicUse[noun.w] = (ctx.wordPicUse[noun.w] || 0) + 1;
+        if (charNoun) ctx.wordPicUse[charNoun.w] = (ctx.wordPicUse[charNoun.w] || 0) + 1;
+      }
+    }
     return { type: 'comp', passage: passage, scene: scene, questions: questions };
   }
   return null;
@@ -906,30 +1181,51 @@ function parseCustomSentences(C, text) {
   return items.slice(0, 150);
 }
 
+/* Check a buyer-typed sentence against a level: returns the
+   words that are NEITHER bank/sight/name words at that level
+   NOR decodable with the level's graphemes. An empty list
+   means the sentence is honest at that level; a non-empty
+   list means the book must not silently claim it is
+   decodable there. */
+function sentenceLevelCheck(C, levelId, sentence) {
+  var allowed = allowedWordSet(C, levelId);
+  var bad = [];
+  sentenceWords(sentence).forEach(function (w) {
+    var lw = w.toLowerCase();
+    if (allowed[lw]) return;
+    if (lw.length >= 2 && validateCustomWord(C, levelId, lw).ok) return;
+    if (bad.indexOf(lw) === -1) bad.push(lw);
+  });
+  return bad;
+}
+
 /* Turn parsed own-sentences into circle strips. When the buyer
    picked a picture, it is the correct one; distractors are
    auto-drawn from the same category, never using a word that
    appears in the sentence. Without a picture, the first bank
    noun found in the sentence becomes the target. A buyer's
    own uploaded picture for a word (customPics) replaces its
-   emoji here too. */
-function makeCustomItems(C, parsed, rng, customPics, packId, variantSel) {
+   emoji here too. Targets, distractors and the decodability
+   check all use the BOOK's level (levelId) — not Level 8. */
+function makeCustomItems(C, parsed, rng, customPics, packId, variantSel, levelId) {
+  var bookLevel = levelId || 8;
   function picOf(n) { return picFor(C, packId, n, customPics, variantSel); }
   var items = [];
   parsed.forEach(function (p) {
+    var warnWords = sentenceLevelCheck(C, bookLevel, p.sentence);
     var target = p.noun;
     if (!target) {
-      var found = nounsInSentence(C, 8, p.sentence);
+      var found = nounsInSentence(C, bookLevel, p.sentence);
       if (found.length) target = found[0];
     }
-    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (!target) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     var inSentence = {};
     sentenceWords(p.sentence).forEach(function (w) { inSentence[w.toLowerCase()] = true; });
     var targetPic = picOf(target);
-    var pool = C.phsCumulative(8).nouns.filter(function (n) {
+    var pool = C.phsCumulative(bookLevel).nouns.filter(function (n) {
       return n.c === target.c && n.w !== target.w && !inSentence[n.w] && picOf(n) !== targetPic;
     });
-    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (pool.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     /* two distractors whose pictures also differ from
        each other — a strip never shows one picture twice */
     var shuffledPool = shuffle(pool, rng);
@@ -941,9 +1237,9 @@ function makeCustomItems(C, parsed, rng, customPics, packId, variantSel) {
       seenPics[picOf(shuffledPool[di])] = true;
       ds.push(shuffledPool[di]);
     }
-    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true }); return; }
+    if (ds.length < 2) { items.push({ type: 'draw', sentence: p.sentence, custom: true, warnWords: warnWords }); return; }
     items.push({
-      type: 'circle', sentence: p.sentence, custom: true,
+      type: 'circle', sentence: p.sentence, custom: true, warnWords: warnWords,
       correct: { w: target.w, e: targetPic },
       options: shuffle([target].concat(ds), rng).map(function (n) { return { w: n.w, e: picOf(n) }; })
     });
@@ -1335,26 +1631,63 @@ function buildBookData(cfg, C) {
   /* from here on the engine works against a content view
      that also carries the buyer's own words */
   C = contentWithCustomWords(C, customWords);
-  var seed = cfg.seed || ('L' + level.id + '|' + (cfg.title || '') + '|' + (cfg.childName || ''));
+  /* two seeds (fix 2026-12-01 step 4): the CONTENT seed
+     (cfg.seed — words, sentences, answers) and the
+     PICTURE seed (cfg.picSeed — which artwork variant
+     each word shows). They are independent on purpose:
+     Shuffle changes picSeed only, so the words and the
+     answer key of a book can never change under it.
+     cfg.contentSeed is accepted as an explicit alias. */
+  var contentSeed = cfg.contentSeed || cfg.seed || ('L' + level.id + '|' + (cfg.title || '') + '|' + (cfg.childName || ''));
+  var seed = contentSeed;
   var rng = makeRng(seed);
   var bookId = 'BOOK-' + hashSeedString(seed).toString(36).toUpperCase().slice(0, 6);
   var usedSet = {};
   var usedSeq = {};
   var sections = [];
-  /* book context: pair uniqueness, per-section target
-     rotation, and book-wide picture balancing */
+  /* book context: pair uniqueness, the book-wide target
+     ledger, per-section target memory, and book-wide
+     picture balancing */
   var pack = C.phsPicturePackById ? C.phsPicturePackById(cfg.pack || 'classic') : null;
+  /* resolve the picture selection: the NEW two-seed
+     selection when a picSeed / artStyle was requested,
+     else the caller's legacy per-word selection (books
+     saved before the fix keep their exact pictures) */
+  var picSel, artStyle = null;
+  if (cfg.picSeed != null || cfg.artStyle) {
+    artStyle = resolveArtStyle(C, cfg.pack || 'classic', level.id, cfg.artStyle || null);
+    picSel = { __picSeed: String(cfg.picSeed != null ? cfg.picSeed : '0'), __style: artStyle };
+  } else {
+    picSel = cfg.picVariants || {};
+    artStyle = picSel.__style || picSel.__src || null;
+  }
+  /* style coverage is verified, never assumed: any bank
+     word the resolved style cannot draw is recorded on
+     the book (artFallbacks) instead of silently swapping
+     styles mid-book */
+  var artFallbacks = [];
+  if (artStyle && (artStyle === 'storybook' || artStyle === 'svg')) {
+    C.phsCumulative(8).nouns.forEach(function (n) {
+      if (!picListForStyle(C, n, artStyle).length) artFallbacks.push(n.w);
+    });
+  }
+  var targetSlots = 0;
+  (cfg.activities || []).forEach(function (a) {
+    if (a.id === 'circle' || a.id === 'builder') targetSlots += a.count || 0;
+  });
   var ctx = {
-    pairs: {}, nounUse: {}, picUse: {}, targetUse: {},
+    pairs: {}, nounUse: {}, picUse: {}, wordPicUse: {}, picOcc: {},
+    targetUse: {}, sectionTargets: {}, targetSlots: targetSlots,
+    compCount: 0, ledgerLog: [],
     pack: pack ? pack.id : 'classic', requireTarget: false, density: true,
-    customPics: customPics, picVariants: cfg.picVariants || {},
+    customPics: customPics, picVariants: picSel, picSel: picSel,
     themeCats: (cfg.themeCats && cfg.themeCats.length) ? cfg.themeCats.slice() : null
   };
 
   (cfg.activities || []).forEach(function (act) {
     var def = C.phsActivityById(act.id);
     if (!def || !act.count) return;
-    ctx.targetUse = {}; // target rotation is per section
+    ctx.sectionTargets = {}; // within-activity memory resets; the book-wide ledger (targetUse) does NOT
     ctx.requireTarget = (act.id === 'circle' || act.id === 'builder');
     var items = [];
     for (var i = 0; i < act.count; i++) {
@@ -1495,7 +1828,7 @@ function buildBookData(cfg, C) {
 
   /* own sentences */
   if (cfg.customText && String(cfg.customText).trim()) {
-    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants);
+    var custom = makeCustomItems(C, parseCustomSentences(C, cfg.customText), rng, customPics, ctx.pack, ctx.picVariants, cfg.level);
     if (custom.length) {
       var circleSection = null;
       sections.forEach(function (s) { if (s.activity.id === 'circle') circleSection = s; });
@@ -1522,13 +1855,27 @@ function buildBookData(cfg, C) {
 
   var answerKeys = deriveAnswerKeys(sections);
   var cum = C.phsCumulative(level.id);
+  /* the book code (fix step 4): level, content seed,
+     picture seed, art style and content-data version —
+     stamped on the back cover and into the PDF metadata
+     so any printed book can be traced to the exact build
+     that made it */
+  var picSeedStr = picSel && picSel.__picSeed != null ? String(picSel.__picSeed) : 'legacy';
+  var bookCode = 'PS2-L' + level.id + '-' +
+    hashSeedString(contentSeed).toString(36).toUpperCase().slice(0, 6) + '-' +
+    hashSeedString(picSeedStr).toString(36).toUpperCase().slice(0, 6) + '-' +
+    (artStyle || 'emoji') + '-D' + (C.PHS_DATA_VERSION || 1);
   return {
     id: bookId, level: level.id, levelName: level.name, patterns: level.patterns,
     blurb: C.phsLevelBlurb ? C.phsLevelBlurb(level.id) : null,
     title: cfg.title || 'My Reading Book', childName: cfg.childName || '',
     pack: ctx.pack, themeCats: ctx.themeCats, deco: pack && pack.deco ? pack.deco : null,
     customPics: customPics, customWords: customWords, customDeco: decoMap,
-    picVariants: ctx.picVariants,
+    picVariants: ctx.picVariants, picSel: picSel,
+    contentSeed: contentSeed,
+    picSeed: picSel && picSel.__picSeed != null ? picSel.__picSeed : null,
+    artStyle: artStyle, artFallbacks: artFallbacks,
+    ledgerLog: ctx.ledgerLog, bookCode: bookCode,
     focusWords: cum.sight.slice(), sections: sections, answerKeys: answerKeys, seed: seed
   };
 }
@@ -1646,6 +1993,8 @@ var PhonicsEngine = {
   shuffle: shuffle, pick: pick,
   allowedWordSet: allowedWordSet, sentenceWords: sentenceWords,
   normalizeSentenceKey: normalizeSentenceKey, picFor: picFor, picCandidates: picCandidates,
+  resolveArtStyle: resolveArtStyle, picListForStyle: picListForStyle,
+  nextPicOcc: nextPicOcc, ledgerAccepts: ledgerAccepts, targetPoolWords: targetPoolWords,
   nextVariantSelection: nextVariantSelection,
   validateSentence: validateSentence,
   nounByWord: nounByWord, nounsInCategory: nounsInCategory, nounsInSentence: nounsInSentence,
@@ -1659,7 +2008,7 @@ var PhonicsEngine = {
   graphemeInventory: graphemeInventory, segmentWord: segmentWord,
   validateCustomWord: validateCustomWord,
   contentWithCustomWords: contentWithCustomWords, customDecoMap: customDecoMap,
-  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems,
+  parseCustomSentences: parseCustomSentences, makeCustomItems: makeCustomItems, sentenceLevelCheck: sentenceLevelCheck,
   buildBookData: buildBookData, finalizeBookData: finalizeBookData, deriveAnswerKeys: deriveAnswerKeys,
   emojiClusters: emojiClusters, arrangeCircleItems: arrangeCircleItems,
   balanceCircleAnswerSlots: balanceCircleAnswerSlots,

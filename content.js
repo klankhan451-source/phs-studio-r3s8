@@ -38,11 +38,23 @@ var PHS_LEVELS = [
     nouns: [
       N('cat', '🐱', 'animals'), N('rat', '🐀', 'animals'), N('bat', '🦇', 'animals'),
       N('ram', '🐏', 'animals'),
+      /* fix 2026-12-01 step 6: five short-A words moved
+         up from Level 5 to widen the Level 1 bank (the
+         audit found only 16 nouns for 30+ picture slots).
+         The brief asked for 8–10 pure CVC nouns, but the
+         142-word library contains NONE beyond these 16 —
+         the only remaining short-A words with artwork are
+         these blend words (ant/crab/hand/sand/grass),
+         each still just short-a + single letter sounds.
+         Deviation documented in FIX-REPORT-2026-12-01. */
+      N('ant', '🐜', 'animals'), N('crab', '🦀', 'animals'),
       N('ham', '🍖', 'food'), N('jam', '🫙', 'food'), N('yam', '🍠', 'food'),
       N('map', '🗺️', 'objects'), N('bag', '👜', 'objects'), N('can', '🥫', 'objects'),
       N('pan', '🍳', 'objects'), N('tag', '🏷️', 'objects'),
       N('hat', '👒', 'clothes'), N('cap', '🧢', 'clothes'),
-      N('van', '🚐', 'transport'), N('cab', '🚕', 'transport')
+      N('van', '🚐', 'transport'), N('cab', '🚕', 'transport'),
+      N('hand', '✋', 'body'),
+      N('sand', '🏖️', 'nature'), N('grass', '🌿', 'nature')
     ],
     verbs: ['nap', 'pat', 'tap', 'wag', 'dab'],
     adjectives: ['sad', 'mad'],
@@ -148,15 +160,21 @@ var PHS_LEVELS = [
     patterns: 'Blends bl · cl · st · cr · fr · sm… (frog, clap, stop…)',
     sight: ['said', 'was', 'for', 'have', 'they'],
     nouns: [
-      N('frog', '🐸', 'animals'), N('crab', '🦀', 'animals'), N('ant', '🐜', 'animals'),
+      /* ant + crab moved to Level 1 (fix step 6) — the
+         cumulative bank dedupes by object identity, so a
+         word must live in exactly ONE level's list */
+      N('frog', '🐸', 'animals'),
       N('drum', '🥁', 'objects'), N('flag', '🚩', 'objects'), N('clock', '🕰️', 'objects'),
       N('gift', '🎁', 'objects'), N('sled', '🛷', 'objects'),
       N('brick', '🧱', 'objects'), N('clip', '📎', 'objects'),
       N('dress', '👗', 'clothes'),
       N('truck', '🚚', 'transport'),
-      N('grass', '🌿', 'nature'), N('nest', '🪹', 'nature'), N('sand', '🏖️', 'nature'),
+      /* grass + sand moved to Level 1 as NOUNS (fix step
+         6); they stay in this level's PLACES list below —
+         places are a separate list */
+      N('nest', '🪹', 'nature'),
       N('milk', '🥛', 'food'),
-      N('hand', '✋', 'body'),
+      /* hand moved to Level 1 (fix step 6) */
       N('tent', '⛺', 'home')
     ],
     verbs: ['jump', 'swim', 'clap', 'skip', 'spin', 'step', 'stop', 'drop', 'help', 'stand', 'plan', 'grin', 'grab', 'scrub'],
@@ -388,7 +406,7 @@ var PHS_SEQUENCES = [
   {
     id: 'seed-flower', min: 8, title: 'Seed to Flower',
     steps: [
-      { pic: '🌰', s: 'The seed is in the sun.' },
+      { pic: '🌰', s: 'The seed is in the grass.' },
       { pic: '🌱', s: 'The sprout is up.' },
       { pic: '🌼', s: 'The flower is big.' }
     ]
@@ -423,8 +441,11 @@ var PHS_SEQUENCES = [
    be a person or an animal, never a thing */
 var PHS_EMOTION_ADJS = ['sad', 'mad', 'glad'];
 
-/* uncountable nouns: never "a wax", never pluralised */
-var PHS_MASS_NOUNS = ['wax', 'jam', 'milk', 'sand', 'grass', 'snow', 'rain', 'gum'];
+/* uncountable nouns: never "a wax", never pluralised.
+   corn + soap added 2026-12-01 (fix step 3): the audit
+   found "a corn" x9 and "a soap" x5 in generated books —
+   both are mass nouns and were missing here. */
+var PHS_MASS_NOUNS = ['wax', 'jam', 'milk', 'sand', 'grass', 'snow', 'rain', 'gum', 'corn', 'soap'];
 
 /* nouns that are already plural in form: never "a feet",
    never "... is" right after them, plural() returns them
@@ -437,10 +458,10 @@ var PHS_PLURAL_NOUNS = ['feet'];
    may travel "to the {place}". 'any' matches every class. */
 function VF(s, o, i, m) { return { s: s, o: o || null, i: !!i, m: !!m }; }
 var PHS_VERB_FRAMES = {
-  nap: VF(['person', 'animal'], null, 1), pat: VF(['person', 'animal'], ['animal', 'person']),
-  tap: VF(['person', 'animal'], ['objects', 'body', 'home']), wag: VF(['animal'], null, 1),
-  dab: VF(['person', 'animal'], ['food']),
-  sit: VF(['person', 'animal'], null, 1), dig: VF(['person', 'animal'], ['objects', 'nature', 'home']),
+  nap: VF(['person', 'animal'], null, 1), pat: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
+  tap: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']), wag: VF(['animal'], null, 1),
+  dab: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
+  sit: VF(['person', 'animal'], null, 1), dig: VF(['person', 'animal'], ['objects', 'nature']),
   hop: VF(['person', 'animal'], null, 1, 1), jog: VF(['person', 'animal'], null, 1, 1),
   nod: VF(['person', 'animal'], null, 1), sip: VF(['person', 'animal'], ['food']),
   mix: VF(['person', 'animal'], ['food', 'objects']), fix: VF(['person', 'animal'], ['objects', 'clothes', 'transport', 'home']),
@@ -448,52 +469,35 @@ var PHS_VERB_FRAMES = {
   zip: VF(['person', 'animal'], ['clothes', 'objects']),
   run: VF(['person', 'animal'], null, 1, 1), hug: VF(['person', 'animal'], ['person', 'animal']),
   cut: VF(['person', 'animal'], ['food', 'objects', 'nature', 'clothes']),
-  hum: VF(['person', 'animal'], null, 1), get: VF(['person', 'animal'], ['any']),
-  set: VF(['person', 'animal'], ['any']), tug: VF(['person', 'animal'], ['objects', 'clothes', 'transport', 'nature', 'home']),
+  hum: VF(['person', 'animal'], null, 1), get: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
+  set: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']), tug: VF(['person', 'animal'], ['objects', 'clothes', 'transport', 'nature', 'home']),
   beg: VF(['person', 'animal'], null, 1),
-  wish: VF(['person', 'animal'], null, 1), wash: VF(['person', 'animal'], ['objects', 'clothes', 'transport', 'home', 'body', 'animal', 'person']),
+  wish: VF(['person', 'animal'], null, 1), wash: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
   chop: VF(['person', 'animal'], ['food', 'objects', 'nature']), chat: VF(['person'], null, 1),
-  push: VF(['person', 'animal'], ['objects', 'transport', 'home', 'clothes', 'animal', 'person', 'nature']), shut: VF(['person', 'animal'], ['objects', 'home', 'transport']),
+  push: VF(['person', 'animal'], ['any']), shut: VF(['person', 'animal'], ['objects', 'home', 'transport']),
   shop: VF(['person'], null, 1), fish: VF(['person'], null, 1),
   jump: VF(['person', 'animal'], null, 1, 1), swim: VF(['person', 'animal'], null, 1, 1),
   clap: VF(['person', 'animal'], null, 1), skip: VF(['person', 'animal'], null, 1, 1),
   spin: VF(['any'], null, 1), step: VF(['person', 'animal'], null, 1),
-  stop: VF(['any'], ['any'], 1), drop: VF(['person', 'animal'], ['any']),
+  stop: VF(['any'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body'], 1), drop: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
   help: VF(['person', 'animal'], ['person', 'animal'], 1), stand: VF(['any'], null, 1),
   plan: VF(['person'], null, 1), grin: VF(['person', 'animal'], null, 1),
   grab: VF(['person', 'animal'], ['animal', 'objects', 'transport']),
   scrub: VF(['person', 'animal'], ['objects', 'clothes', 'transport', 'home', 'nature', 'body']),
   bake: VF(['person'], ['food'], 1), ride: VF(['person', 'animal'], ['transport', 'animal'], 1, 1),
-  hide: VF(['person', 'animal'], ['any'], 1), bite: VF(['person', 'animal'], ['food', 'body', 'animal', 'person', 'objects']),
-  wave: VF(['person', 'animal'], ['objects', 'clothes'], 1), shake: VF(['person', 'animal'], ['any'], 1),
-  make: VF(['person', 'animal'], ['any']), take: VF(['person', 'animal'], ['any']),
+  hide: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body'], 1), bite: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
+  wave: VF(['person', 'animal'], ['objects', 'clothes'], 1), shake: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body'], 1),
+  make: VF(['person', 'animal'], ['food', 'objects', 'clothes', 'home']), take: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
   smile: VF(['person', 'animal'], null, 1), dive: VF(['person', 'animal'], null, 1, 1),
   hope: VF(['person'], null, 1),
   play: VF(['person', 'animal'], ['objects'], 1), sail: VF(['person', 'animal', 'transport'], ['transport'], 1),
   wait: VF(['person', 'animal'], null, 1), eat: VF(['person', 'animal'], ['food']),
   read: VF(['person'], ['objects']), sleep: VF(['person', 'animal'], null, 1),
-  keep: VF(['person', 'animal'], ['any']), say: VF(['person'], null, 1),
+  keep: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']), say: VF(['person'], null, 1),
   rain: VF(['nature'], null, 1),
   bark: VF(['animal'], null, 1), start: VF(['person', 'animal', 'transport'], ['transport', 'objects'], 1),
-  turn: VF(['any'], ['any'], 1), draw: VF(['person'], ['objects'], 1),
+  turn: VF(['any'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body'], 1), draw: VF(['person'], ['objects'], 1),
   work: VF(['person'], null, 1)
-};
-
-/* ---------------- fix round 3: verb plausibility lists ----------------
-   The verb frames work at class level, but some verbs are
-   pickier than their class: you can pat many animals, but
-   not a rat or a bat; "dab" in a first reader really only
-   makes sense with jam; and only tailed animals wag, only
-   dogs and foxes bark. These lists narrow a frame for the
-   few verbs whose objects / subjects a class cannot judge.
-   The engine's semantic check enforces them at fill time. */
-var PHS_VERB_OBJECT_NOUNS = {
-  pat: ['cat', 'dog', 'pup', 'ram', 'pig', 'hen', 'chick', 'duck', 'cub', 'goat', 'horse'],
-  dab: ['jam']
-};
-var PHS_VERB_SUBJECT_NOUNS = {
-  wag: ['dog', 'pup', 'cat', 'fox', 'horse', 'goat', 'tiger', 'pig', 'duck', 'bird'],
-  bark: ['dog', 'pup', 'fox']
 };
 
 /* The semantic class of a bank noun object. */
@@ -514,61 +518,25 @@ function phsIsAnimateClass(cls) { return cls === 'person' || cls === 'animal'; }
    for a child's first reader. The engine's semantic check
    (and the comprehension builder) reject them at fill time. */
 
-/* ---------------- fix round 2 + 3: physical-fit semantics ----------------
-   The verb frames say what a verb can act on; these tables
-   say what can be described how, and what can sit where.
-   They exist because generated sentences like "The ram is
-   flat.", "The bus is on the tent." and "The wax is on the
-   net." are decodable and grammatical — and still wrong
-   for a child's first reader. Round 3 (after the ChatGPT
-   review of the round-2 books) widened the net: EVERY
-   bank adjective now has a fit rule, five adjectives whose
-   classes are too coarse (flat / soft / thick / thin /
-   deep) also carry a noun list, and place fit is
-   preposition-aware — a mat is a surface, not a container,
-   so a hat can be ON it but never IN it, and a noun can
-   never rest on itself ("The grass is on the grass"). */
-
-/* Adjectives that only make sense on some noun classes.
-   An adjective missing from this table is unrestricted
-   (size words like big / huge and the colour words can
-   describe anything). For adjectives that also appear in
-   PHS_ADJ_NOUN_FIT, this class list is the fallback used
-   when no noun is at hand; it names every class that
-   holds at least one fittable noun. */
+/* Adjectives that only make sense on some noun classes:
+   a shape word needs a flat-able thing, a taste word needs
+   something tastable or someone being described kindly,
+   a depth word needs a place-like or hollow thing. */
 var PHS_ADJ_FIT = {
-  sad: ['person', 'animal'],
-  mad: ['person', 'animal'],
-  glad: ['person', 'animal'],
-  hot: ['food', 'objects', 'nature', 'home'],
-  wet: ['nature', 'clothes', 'animal', 'person', 'body', 'food'],
-  grand: ['objects', 'home', 'transport', 'nature', 'clothes'],
-  fast: ['animal', 'person', 'transport'],
-  cute: ['animal', 'person', 'clothes', 'objects'],
-  safe: ['home', 'objects', 'nature', 'transport'],
+  flat: ['objects', 'clothes'],
   sweet: ['food', 'animal', 'person'],
-  short: ['person', 'animal', 'nature', 'clothes', 'objects'],
-  dark: ['nature', 'objects', 'home', 'clothes', 'transport'],
-  hard: ['objects', 'food', 'nature', 'body'],
-  flat: ['objects', 'nature', 'clothes'],
-  soft: ['objects', 'food', 'clothes', 'body', 'nature', 'animal'],
-  thick: ['nature', 'food', 'objects', 'clothes'],
-  thin: ['objects', 'nature', 'food', 'body', 'clothes'],
-  deep: ['nature', 'objects']
+  deep: ['nature', 'objects'],
+  /* added 2026-12-01 (fix step 3): "safe" describes a
+     creature or a made thing, not weather/sky/ground;
+     thin/thick describe physical things, not places */
+  safe: ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body'],
+  thin: ['objects', 'clothes', 'food', 'body', 'animal'],
+  thick: ['objects', 'clothes', 'food', 'body', 'animal'],
+  /* "fast" needs something that can move or run —
+     never a place or a plant ("It is a fast park") */
+  fast: ['animal', 'person', 'transport', 'objects']
 };
-/* Adjectives a class cannot judge: within one class, a
-   bed can be soft but a clock cannot; grass can be thick
-   but sand cannot. When the noun is known, it must be on
-   the adjective's own list. */
-var PHS_ADJ_NOUN_FIT = {
-  flat: ['tag', 'map', 'pan', 'paper', 'leaf', 'flag', 'sled', 'slide', 'tape', 'shell', 'hat', 'cap', 'dress', 'net'],
-  soft: ['bed', 'cot', 'cake', 'cheese', 'grape', 'peach', 'hat', 'cap', 'dress', 'coat', 'shirt', 'hand', 'lip', 'snow', 'grass', 'sand', 'leaf', 'cat', 'dog', 'pup', 'cub', 'chick', 'duck', 'hen'],
-  thick: ['log', 'shell', 'grass', 'tree', 'ham', 'cake', 'cheese', 'wax', 'coat', 'shirt', 'snow', 'paper'],
-  thin: ['tag', 'map', 'paper', 'leaf', 'ham', 'lip', 'cake', 'tape', 'shell', 'grass', 'coat', 'shirt', 'dress', 'flag', 'pan'],
-  deep: ['box', 'pot', 'tub', 'cup', 'bin', 'bag', 'sea', 'lake', 'cave', 'snow']
-};
-function phsAdjFit(adj, cls, nounW) {
-  if (nounW && PHS_ADJ_NOUN_FIT[adj]) return PHS_ADJ_NOUN_FIT[adj].indexOf(nounW) !== -1;
+function phsAdjFit(adj, cls) {
   var allowed = PHS_ADJ_FIT[adj];
   return !allowed || allowed.indexOf(cls) !== -1;
 }
@@ -581,15 +549,7 @@ var PHS_GROUND_PLACES = ['grass', 'sand', 'beach', 'park', 'farm', 'garden', 'se
 var PHS_VEHICLE_PLACES = ['van', 'cab', 'bus', 'jet', 'ship', 'truck', 'boat', 'train', 'plane', 'car'];
 var PHS_OPEN_PLACES = ['net', 'web', 'nest'];
 /* nouns too big to sit on a small surface */
-var PHS_BIG_NOUNS = ['van', 'cab', 'bus', 'jet', 'ship', 'truck', 'boat', 'train', 'plane', 'car', 'log', 'tree', 'tent', 'bed', 'cot'];
-/* round 3: preposition-aware place tables. A place can be
-   a SURFACE (things rest ON it), a CONTAINER or area
-   (things rest IN it), both, or neither. Small light words
-   may also rest on / in the open places (a bug on a web,
-   an egg in a nest) where furniture never can. */
-var PHS_SURFACE_PLACES = ['mat', 'grass', 'sand', 'beach', 'log', 'bed', 'box', 'pan', 'slide', 'chair', 'sea', 'lake'];
-var PHS_CONTAINER_PLACES = ['box', 'bin', 'tub', 'bath', 'pot', 'pan', 'van', 'cab', 'bus', 'jet', 'ship', 'truck', 'boat', 'train', 'plane', 'car', 'sea', 'lake', 'sand', 'grass', 'garden', 'park', 'farm', 'beach', 'cave', 'home', 'shop', 'tent', 'bed', 'nest', 'web', 'net', 'log', 'tree', 'chair'];
-var PHS_SMALL_PLACE_WORDS = ['egg', 'bug', 'ant', 'bee', 'dot', 'pin', 'key', 'clip', 'nut', 'seed', 'leaf', 'shell', 'gum', 'map', 'tag', 'tape', 'bone'];
+var PHS_BIG_NOUNS = ['van', 'cab', 'bus', 'jet', 'ship', 'truck', 'boat', 'train', 'plane', 'car', 'log', 'tree', 'tent'];
 
 /* The semantic class of a place word (places are bank
    nouns, except 'mat', a flat object). */
@@ -601,46 +561,239 @@ function phsPlaceWordClass(place) {
   return 'objects';
 }
 
-/* Can this noun be on / in / up on this place? `prep` is
-   'on' or 'in' when the caller knows it (the semantic
-   check reads it from the template); with no prep, the
-   pair must fit at least one preposition. */
-function phsPlaceFit(noun, place, prep) {
+/* Can this noun be on / in / up on this place? */
+function phsPlaceFit(noun, place) {
   if (!noun || !place) return true;
-  if (noun.w === place) return false;
   var cls = phsNounClass(noun);
+  var pcls = phsPlaceWordClass(place);
   if (PHS_MASS_NOUNS.indexOf(noun.w) !== -1 && PHS_OPEN_PLACES.indexOf(place) !== -1) return false;
-  var big = PHS_BIG_NOUNS.indexOf(noun.w) !== -1;
-  if (prep === 'on') {
-    if (big) return PHS_GROUND_PLACES.indexOf(place) !== -1;
-    if (PHS_OPEN_PLACES.indexOf(place) !== -1) {
-      return cls === 'animal' || cls === 'person' || PHS_SMALL_PLACE_WORDS.indexOf(noun.w) !== -1;
+  if (PHS_BIG_NOUNS.indexOf(noun.w) !== -1 &&
+      PHS_GROUND_PLACES.indexOf(place) === -1 && PHS_VEHICLE_PLACES.indexOf(place) === -1) return false;
+  switch (cls) {
+    case 'animal': case 'person': return true;
+    case 'transport':
+      return PHS_GROUND_PLACES.indexOf(place) !== -1 || PHS_VEHICLE_PLACES.indexOf(place) !== -1;
+    case 'nature': return pcls === 'nature' || pcls === 'transport';
+    case 'food': return pcls === 'objects' || pcls === 'home';
+    case 'clothes': case 'body': return pcls === 'objects' || pcls === 'home' || pcls === 'nature';
+    case 'home': return pcls === 'nature' || pcls === 'transport';
+    default: return true; /* objects can rest almost anywhere solid */
+  }
+}
+
+/* ---------------- fix 2026-12-01 step 3: typed
+   physical-fit semantics ----------------
+   phsPlaceFit above is class-based and preposition-blind
+   (it allowed 77–87% of ALL noun x prep x place combos —
+   see tests/enumerate-combos.js). The gate below is the
+   one the engine actually uses now: every noun carries
+   physical tags, every place word carries ground tags,
+   and phsFits(fig, prep, ground) answers for the EXACT
+   preposition. Rules are deliberately conservative: a
+   borderline fill is rejected and the generator retries
+   with another noun — a slightly smaller sentence pool
+   beats one printed nonsense sentence. */
+
+/* size: 1 tiny (pin, egg) … 5 huge (bus, ship).
+   climbs/flies: can get itself up a tree or gate.
+   swims: lives/moves in water; floats: rests on water.
+   needsWater: a fish out of water is nonsense anywhere.
+   vehicle / sky / waterBody / abstract / placeLike:
+   nouns that cannot be physically LOCATED somewhere. */
+var PHS_NOUN_TAGS = {
+  cat: { size: 2, climbs: 1 }, rat: { size: 1, climbs: 1 }, bat: { size: 1, flies: 1 },
+  ram: { size: 3 }, pig: { size: 3 }, dog: { size: 2 }, fox: { size: 2 },
+  ox: { size: 4 }, hog: { size: 3 }, fin: { size: 1, swims: 1, needsWater: 1 },
+  hen: { size: 2 }, bug: { size: 1, climbs: 1 }, pup: { size: 1 }, cub: { size: 2, climbs: 1 },
+  duck: { size: 2, swims: 1 }, fish: { size: 1, swims: 1, needsWater: 1 },
+  chick: { size: 1 }, frog: { size: 1, swims: 1, climbs: 1 },
+  crab: { size: 1, swims: 1, climbs: 1 }, ant: { size: 1, climbs: 1 },
+  snake: { size: 2, climbs: 1 }, whale: { size: 5, swims: 1, needsWater: 1 },
+  goat: { size: 3, climbs: 1 }, bee: { size: 1, flies: 1 }, snail: { size: 1, climbs: 1 },
+  bird: { size: 1, flies: 1, climbs: 1 }, horse: { size: 4 }, turtle: { size: 2, swims: 1 },
+  tiger: { size: 3, climbs: 1 },
+  ham: { size: 1 }, jam: { size: 1 }, yam: { size: 1 }, cob: { size: 1 }, pod: { size: 1 },
+  egg: { size: 1 }, nut: { size: 1 }, gum: { size: 1 }, lunch: { size: 1 }, milk: { size: 1 },
+  cake: { size: 2 }, grape: { size: 1 }, cheese: { size: 2 }, peach: { size: 1 }, corn: { size: 1 },
+  map: { size: 1 }, bag: { size: 2 }, can: { size: 1 }, pan: { size: 1 }, tag: { size: 1 },
+  pin: { size: 1 }, bin: { size: 2 }, pot: { size: 1 }, wax: { size: 1 }, mop: { size: 2 },
+  cot: { size: 3 }, box: { size: 2 }, dot: { size: 1 }, bed: { size: 3 }, pen: { size: 1 },
+  net: { size: 2 }, cup: { size: 1 }, tub: { size: 2 }, bell: { size: 1 }, bath: { size: 3 },
+  drum: { size: 2 }, flag: { size: 2 }, clock: { size: 2 }, gift: { size: 1 }, sled: { size: 3 },
+  brick: { size: 1 }, clip: { size: 1 }, kite: { size: 2, flies: 1 }, slide: { size: 4 },
+  cube: { size: 1 }, game: { size: 1 }, tape: { size: 1 }, bone: { size: 1 }, soap: { size: 1 },
+  key: { size: 1 }, snowman: { size: 3 }, wheel: { size: 2 }, fork: { size: 1 },
+  letter: { size: 1 }, paper: { size: 1 }, chair: { size: 3 },
+  hat: { size: 1 }, cap: { size: 1 }, dress: { size: 2 }, coat: { size: 2 }, shirt: { size: 2 },
+  van: { size: 4, vehicle: 1 }, cab: { size: 4, vehicle: 1 }, jet: { size: 5, vehicle: 1, flies: 1 },
+  bus: { size: 5, vehicle: 1 }, ship: { size: 5, vehicle: 1, floats: 1 },
+  truck: { size: 5, vehicle: 1 }, bike: { size: 3, vehicle: 1 }, plane: { size: 5, vehicle: 1, flies: 1 },
+  boat: { size: 4, vehicle: 1, floats: 1 }, train: { size: 5, vehicle: 1 }, car: { size: 4, vehicle: 1 },
+  kid: { size: 2, climbs: 1, swims: 1 }, girl: { size: 2, climbs: 1, swims: 1 },
+  lip: { size: 1 }, hand: { size: 1 }, nose: { size: 1 }, tooth: { size: 1 }, feet: { size: 1 },
+  log: { size: 4 }, web: { size: 1 }, sun: { size: 5, sky: 1 }, shell: { size: 1 },
+  grass: { size: 2 }, nest: { size: 2 }, sand: { size: 2 }, rose: { size: 1 },
+  lake: { size: 5, waterBody: 1 }, cave: { size: 4, placeLike: 1 }, rain: { size: 3, sky: 1 },
+  tree: { size: 4, treeLike: 1 }, seed: { size: 1 }, leaf: { size: 1 },
+  beach: { size: 5, placeLike: 1 }, moon: { size: 5, sky: 1 }, cloud: { size: 4, sky: 1 },
+  snow: { size: 3, sky: 1 }, rainbow: { size: 5, sky: 1 }, sea: { size: 5, waterBody: 1 },
+  day: { size: 3, abstract: 1 }, star: { size: 5, sky: 1 }, park: { size: 5, placeLike: 1 },
+  garden: { size: 5, placeLike: 1 }, morning: { size: 3, abstract: 1 },
+  flower: { size: 1 }, sprout: { size: 1 },
+  shop: { size: 5, placeLike: 1 }, tent: { size: 3 }, home: { size: 5, placeLike: 1 },
+  gate: { size: 3 }, farm: { size: 5, placeLike: 1 }
+};
+function phsNounTags(noun) {
+  if (!noun) return { size: 2 };
+  var t = PHS_NOUN_TAGS[noun.w];
+  var out = t ? Object.assign({}, t) : { size: 2 };
+  if ((PHS_MASS_NOUNS || []).indexOf(noun.w) !== -1) out.mass = 1;
+  if ((PHS_PLURAL_NOUNS || []).indexOf(noun.w) !== -1) out.pluralForm = 1;
+  return out;
+}
+
+/* What each place word physically offers: container
+   (holds things IN, up to cap size), surface (holds
+   things ON, up to cap), ground (open ground), water,
+   area (a named place you can be IN), treeLike, mesh
+   (loose material falls through). */
+var PHS_GROUND_TAGS = {
+  mat: { surface: 1, cap: 2 }, pan: { container: 1, cap: 1 },
+  van: { container: 1, surface: 1, cap: 4, vehCap: 4 },
+  box: { container: 1, surface: 1, cap: 2 }, log: { surface: 1, cap: 3 },
+  pot: { container: 1, cap: 1 }, bin: { container: 1, cap: 2 },
+  bed: { container: 1, surface: 1, cap: 3 }, bus: { container: 1, surface: 1, cap: 5, vehCap: 5 },
+  web: { surface: 1, cap: 1, mesh: 1 }, net: { container: 1, surface: 1, cap: 1, mesh: 1 },
+  tub: { container: 1, cap: 2 }, shop: { area: 1 }, bath: { container: 1, cap: 3 },
+  ship: { container: 1, surface: 1, cap: 5, vehCap: 5 },
+  grass: { ground: 1 }, nest: { container: 1, cap: 1 }, sand: { ground: 1 },
+  truck: { container: 1, surface: 1, cap: 4, vehCap: 5 }, tent: { container: 1, cap: 3 },
+  home: { area: 1, container: 1, cap: 5 }, lake: { water: 1 }, slide: { surface: 1, cap: 3 },
+  gate: { surface: 1, cap: 2 }, cave: { container: 1, cap: 4 },
+  boat: { container: 1, surface: 1, cap: 4, vehCap: 4 }, tree: { treeLike: 1 },
+  beach: { ground: 1 }, train: { container: 1, surface: 1, cap: 5, vehCap: 5 },
+  sea: { water: 1 }, park: { area: 1 }, farm: { area: 1 },
+  car: { container: 1, surface: 1, cap: 3, vehCap: 4 }, garden: { area: 1 },
+  chair: { surface: 1, cap: 2 }
+};
+function phsGroundTags(place) {
+  var g = PHS_GROUND_TAGS[place];
+  if (g) return g;
+  /* unknown place word: derive a conservative ground
+     from the word's own noun tags */
+  for (var i = 0; i < PHS_LEVELS.length; i++) {
+    var ns = PHS_LEVELS[i].nouns;
+    for (var j = 0; j < ns.length; j++) {
+      if (ns[j].w === place) {
+        var t = phsNounTags(ns[j]);
+        if (t.vehicle) return { container: 1, surface: 1, cap: 4, vehCap: t.size };
+        if (t.treeLike) return { treeLike: 1 };
+        if (t.waterBody) return { water: 1 };
+        if (t.placeLike) return { area: 1 };
+        return { surface: 1, cap: 2 };
+      }
     }
-    if (PHS_VEHICLE_PLACES.indexOf(place) !== -1) {
-      return ['objects', 'clothes', 'food', 'body', 'animal', 'person'].indexOf(cls) !== -1;
-    }
-    return PHS_SURFACE_PLACES.indexOf(place) !== -1;
+  }
+  return { surface: 1, cap: 2 };
+}
+
+/* phsFits(figNoun, prep, groundWord): can this noun
+   physically be <prep> this place? prep is the EXACT
+   preposition the sentence will print: in / on / up on /
+   at. Unknowns are allowed (custom content must not be
+   strangled); known-bad physics is rejected. */
+function phsFits(fig, prep, ground) {
+  if (!fig || !ground || !prep) return true;
+  if (fig.w === ground) return false;
+  var f = phsNounTags(fig);
+  var g = phsGroundTags(ground);
+  if (f.sky || f.waterBody || f.abstract) return false;
+  if (f.needsWater) {
+    return prep === 'in' && (!!g.water || ground === 'tub' || ground === 'bath');
+  }
+  if (prep === 'at') return !f.placeLike;
+  if (prep === 'up on') {
+    if (f.vehicle) return false; /* vehicles do not climb "up on" things */
+    if (!(f.climbs || f.flies || f.size <= 1)) return false;
+    /* "up on" needs something elevated to be up ON —
+       never open ground or a named area ("up on the
+       park" is not a place a pup can be) */
+    if (g.ground || g.area) return false;
+    return phsFits(fig, 'on', ground);
   }
   if (prep === 'in') {
-    if (PHS_CONTAINER_PLACES.indexOf(place) === -1) return false;
-    if (place === 'tent' && (noun.w === 'cot' || noun.w === 'bed')) return true;
-    if (big) {
-      return PHS_VEHICLE_PLACES.indexOf(place) !== -1 ||
-        ['sea', 'lake', 'park', 'garden', 'farm', 'beach', 'cave', 'home', 'shop'].indexOf(place) !== -1;
+    if (g.water) return !!(f.swims || f.floats);
+    if (g.area) return !f.placeLike;
+    if (g.ground) return f.size <= 2 && !f.vehicle;
+    if (g.container) {
+      /* a vehicle inside another vehicle needs a clear
+         size margin (a bike in a truck, never a van in a
+         truck) */
+      if (f.vehicle) return f.size + 1 < (g.vehCap || g.cap);
+      if (g.mesh && f.mass) return false;
+      return f.size <= g.cap;
     }
-    if (place === 'nest' || place === 'web') {
-      return cls === 'animal' || cls === 'person' || PHS_SMALL_PLACE_WORDS.indexOf(noun.w) !== -1;
-    }
-    if (place === 'log' || place === 'tree') return cls === 'animal' || cls === 'person';
-    if (place === 'bed') return cls === 'animal' || cls === 'person';
-    if (place === 'pot' || place === 'pan') {
-      return cls === 'food' || cls === 'objects' || PHS_SMALL_PLACE_WORDS.indexOf(noun.w) !== -1;
-    }
-    if (place === 'chair') return cls === 'animal' || cls === 'person';
-    return true;
+    return false;
   }
-  return phsPlaceFit(noun, place, 'on') || phsPlaceFit(noun, place, 'in');
+  if (prep === 'on') {
+    if (f.placeLike) return false;
+    if (g.water) return !!f.floats;
+    if (g.ground) return true;
+    if (g.area && !g.surface) {
+      /* things are IN an area, not ON it — only creatures
+         stand "on the farm" ("The rose is on the home"
+         is the failure this stops) */
+      var cls = phsNounClass(fig);
+      return cls === 'animal' || cls === 'person';
+    }
+    if (g.treeLike) return !!(f.climbs || f.flies) || fig.w === 'leaf' || fig.w === 'seed';
+    if (g.surface) {
+      if (g.mesh && f.mass) return false;
+      return f.size <= g.cap;
+    }
+    return false;
+  }
+  return true;
 }
+
+/* Can a child "have a {noun}"? Countable, holdable,
+   ownable things only — not weather, times of day,
+   places, bodies of water or huge vehicles. This is
+   what stops "Jay has a sea / a day / a corn". */
+function phsOwnable(noun) {
+  if (!noun) return true;
+  var f = phsNounTags(noun);
+  if (f.mass || f.pluralForm || f.abstract || f.placeLike || f.waterBody || f.sky) return false;
+  return f.size <= 4;
+}
+
+/* Immediate blocklist (fix step 3, layer 1): exact
+   generated sentences that must never print, keyed by
+   the engine's normalizeSentenceKey (which strips
+   a/an/the — entries are in that key format). Layer 2
+   is the tag/fits gate above; the list stays as a
+   belt-and-braces guard and as the regression fixture.
+   ("I see a egg" is NOT here: its key equals the fixed
+   "I see an egg" — the article post-pass in fillTemplate
+   is that bug's fix.) */
+var PHS_SENTENCE_BLOCKLIST = [
+  'soap is in tree', 'soap is on tree',
+  'garden is in garden', 'bus is in van',
+  'cab is in lake', 'bed is in nest',
+  'fish is in train', 'van is in box',
+  'log is on web', 'star is at park',
+  'jay has sea', 'jay has day', 'mark has morning',
+  'mark has corn', 'jay has soap', 'sam has sea',
+  'this is soap', 'many corns are in park',
+  'feet was fast', 'who can dab cloud',
+  'where is morning',
+  'there is green soap in tree'
+];
+
+/* Content data version, stamped into every book code
+   (PS2-…-D<version>) so a saved book records which
+   word bank + rules built it. */
+var PHS_DATA_VERSION = 2;
 
 /* ---------------- fix round 2: back-cover sound lists ----------------
    The sound list a level teaches, parsed from its own
@@ -671,21 +824,21 @@ function phsListWords(tokens) {
    out every word") was wrong on advanced books. */
 var PHS_LEVEL_BLURBS = [
   { head: 'A gentle first step into reading',
-    body: 'this book was written to be read <b>by</b> your child. Every sentence uses only short-a words and the Focus Words, so a beginner can read every word — the sound-out words by sounding out, and the few Focus Words by heart. No guessing from the pictures, just real reading from the very first page.' },
+    body: 'this book was written to be read <b>by</b> your child. Every sentence uses only short-a words and the Focus Words, so a beginner can sound out every word — no guessing, no memorised word lists, just real reading from the very first page.' },
   { head: 'Growing confidence, word by word',
-    body: 'this book adds short-i and short-o words to everything from Level 1. Every sentence uses only the sounds taught up to Level 2 plus the Focus Words learned by heart, so your child can read every word — and feel how much further they can read already.' },
+    body: 'this book adds short-i and short-o words to everything from Level 1. Every sentence uses only the sounds taught up to Level 2, so your child can sound out every word — and feel how much further they can read already.' },
   { head: 'All five short vowels, mastered',
-    body: 'with short-e and short-u complete, your child can now sound out any short-vowel word. Every sentence uses only the sounds taught up to Level 3 plus the Focus Words learned by heart — longer practice, the same promise: no guessing, just real reading.' },
+    body: 'with short-e and short-u complete, your child can now sound out any short-vowel word. Every sentence uses only the sounds taught up to Level 3 — longer practice, the same promise: no guessing, just real reading.' },
   { head: 'Two letters, one sound',
-    body: 'this book unlocks the digraphs — ' + phsListWords(phsSoundList(4)) + '. Every sentence uses only the sounds taught up to Level 4 plus the Focus Words learned by heart, so your child can read every word, digraphs included, with no guessing.' },
+    body: 'this book unlocks the digraphs — ' + phsListWords(phsSoundList(4)) + '. Every sentence uses only the sounds taught up to Level 4, so your child can sound out every word, digraphs included, with no guessing.' },
   { head: 'Blends made easy',
-    body: 'this book teaches consonant blends — the ' + phsListWords(phsSoundList(5)) + ' sounds that open up hundreds of new words. Every sentence uses only the sounds taught up to Level 5 plus the Focus Words learned by heart, so blends are practised, never guessed.' },
+    body: 'this book teaches consonant blends — the ' + phsListWords(phsSoundList(5)) + ' sounds that open up hundreds of new words. Every sentence uses only the sounds taught up to Level 5, so blends are practised, never guessed.' },
   { head: 'The magic e changes everything',
-    body: 'this book introduces silent-e words — cap becomes cape, kit becomes kite. Every sentence uses only the sounds taught up to Level 6 plus the Focus Words learned by heart, so your child can read every word, magic e included.' },
+    body: 'this book introduces silent-e words — cap becomes cape, kit becomes kite. Every sentence uses only the sounds taught up to Level 6, so your child can sound out every word, magic e included.' },
   { head: 'Vowel teams, longer reads',
-    body: 'this book teaches vowel teams — ' + phsSoundList(7).join(', ') + ' and more — the patterns inside most real storybooks. Every sentence uses only the sounds taught up to Level 7 plus the Focus Words learned by heart, so longer words stay readable, never guessed.' },
+    body: 'this book teaches vowel teams — ' + phsSoundList(7).join(', ') + ' and more — the patterns inside most real storybooks. Every sentence uses only the sounds taught up to Level 7, so longer words stay decodable, never guessed.' },
   { head: 'Reading like a champion',
-    body: 'the final level: r-controlled vowels (car, bird, corn) and longer two-clause sentences. Every sentence uses only the sounds taught through Level 8 plus the Focus Words learned by heart — your child finishes the series reading rich, real sentences all by themselves.' }
+    body: 'the final level: r-controlled vowels (car, bird, corn) and longer two-clause sentences. Every sentence uses only the sounds taught through Level 8 — your child finishes the series reading rich, real sentences all by themselves.' }
 ];
 function phsLevelBlurb(levelId) {
   return PHS_LEVEL_BLURBS[levelId - 1] || PHS_LEVEL_BLURBS[0];
@@ -728,14 +881,14 @@ var PHS_ACTIVITIES = [
 var PHS_PICTURE_PACKS = [
   {
     id: 'storybook', name: 'Storybook (new)',
-    blurb: 'Our own warm storybook pictures, drawn in one style for this tool. Each new book swaps to a fresh set of pictures, so books in a series never look copy-pasted.',
+    blurb: 'Our own warm storybook pictures, drawn in one style for this tool. Every book uses one art style all the way through; books in a series alternate between the storybook pictures and the illustrated set, so they never look copy-pasted.',
     variants: {},
     deco: null,
     storybook: true
   },
   {
     id: 'illustrated', name: 'Illustrated',
-    blurb: 'Real illustrated artwork for every word (from the Noto Emoji, Twemoji and Fluent Emoji sets). Every new book picks a fresh picture for each word, so a series never looks copy-pasted.',
+    blurb: 'Real illustrated artwork for every word (from the Noto Emoji, Twemoji and Fluent Emoji sets). Words with more than one picture rotate from book to book, so a series never looks copy-pasted.',
     variants: {},
     deco: null,
     illustrated: true
@@ -812,7 +965,7 @@ function phsCumulative(levelId) {
  Artwork: Noto Emoji (Apache 2.0) · Twemoji (CC BY 4.0) ·
  Fluent Emoji (MIT). See assets/COVERAGE.md. The files
  live in assets/pics/ and ship with the tool. */
-var PHS_PIC_LIB = {"cat":[{"src":"assets/pics/cat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cat_3.svg","full":true,"via":"fluent"}],"rat":[{"src":"assets/pics/rat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rat_3.svg","full":true,"via":"fluent"}],"bat":[{"src":"assets/pics/bat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bat_3.svg","full":true,"via":"fluent"}],"ant":[{"src":"assets/pics/ant_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ant_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ant_3.svg","full":true,"via":"fluent"}],"ram":[{"src":"assets/pics/ram_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ram_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ram_3.svg","full":true,"via":"fluent"}],"ham":[{"src":"assets/pics/ham_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ham_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ham_3.svg","full":true,"via":"fluent"}],"jam":[{"src":"assets/pics/jam_1.svg","full":true,"via":"noto"},{"src":"assets/pics/jam_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/jam_3.svg","full":true,"via":"fluent"}],"yam":[{"src":"assets/pics/yam_1.svg","full":true,"via":"noto"},{"src":"assets/pics/yam_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/yam_3.svg","full":true,"via":"fluent"}],"map":[{"src":"assets/pics/map_1.svg","full":true,"via":"noto"},{"src":"assets/pics/map_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/map_3.svg","full":true,"via":"fluent"}],"bag":[{"src":"assets/pics/bag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bag_3.svg","full":true,"via":"fluent"}],"can":[{"src":"assets/pics/can_1.svg","full":true,"via":"noto"},{"src":"assets/pics/can_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/can_3.svg","full":true,"via":"fluent"}],"pan":[{"src":"assets/pics/pan_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pan_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pan_3.svg","full":true,"via":"fluent"}],"wax":[{"src":"assets/pics/wax_1.svg","full":true,"via":"noto"},{"src":"assets/pics/wax_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/wax_3.svg","full":true,"via":"fluent"}],"tag":[{"src":"assets/pics/tag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tag_3.svg","full":true,"via":"fluent"}],"hat":[{"src":"assets/pics/hat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hat_2.svg","full":true,"via":"twemoji"}],"cap":[{"src":"assets/pics/cap_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cap_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cap_3.svg","full":true,"via":"fluent"}],"van":[{"src":"assets/pics/van_1.svg","full":true,"via":"noto"},{"src":"assets/pics/van_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/van_3.svg","full":true,"via":"fluent"}],"cab":[{"src":"assets/pics/cab_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cab_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cab_3.svg","full":true,"via":"fluent"}],"pig":[{"src":"assets/pics/pig_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pig_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pig_3.svg","full":true,"via":"fluent"}],"dog":[{"src":"assets/pics/dog_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dog_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dog_3.svg","full":true,"via":"fluent"}],"fox":[{"src":"assets/pics/fox_1.svg","full":false,"via":"noto"},{"src":"assets/pics/fox_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/fox_3.svg","full":false,"via":"fluent"}],"ox":[{"src":"assets/pics/ox_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ox_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ox_3.svg","full":true,"via":"fluent"}],"hog":[{"src":"assets/pics/hog_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hog_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/hog_3.svg","full":true,"via":"fluent"}],"fin":[{"src":"assets/pics/fin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fin_3.svg","full":true,"via":"fluent"}],"kid":[{"src":"assets/pics/kid_1.svg","full":true,"via":"noto"},{"src":"assets/pics/kid_2.svg","full":true,"via":"twemoji"}],"lip":[{"src":"assets/pics/lip_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lip_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lip_3.svg","full":true,"via":"fluent"}],"pin":[{"src":"assets/pics/pin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pin_3.svg","full":true,"via":"fluent"}],"bin":[{"src":"assets/pics/bin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bin_3.svg","full":true,"via":"fluent"}],"pot":[{"src":"assets/pics/pot_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pot_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pot_3.svg","full":true,"via":"fluent"}],"log":[{"src":"assets/pics/log_1.svg","full":true,"via":"noto"},{"src":"assets/pics/log_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/log_3.svg","full":true,"via":"fluent"}],"mop":[{"src":"assets/pics/mop_1.svg","full":true,"via":"noto"},{"src":"assets/pics/mop_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/mop_3.svg","full":true,"via":"fluent"}],"cot":[{"src":"assets/pics/cot_1.svg","full":true,"via":"own"},{"src":"assets/pics/cot_2.svg","full":true,"via":"own"},{"src":"assets/pics/cot_3.svg","full":true,"via":"own"}],"box":[{"src":"assets/pics/box_1.svg","full":true,"via":"noto"},{"src":"assets/pics/box_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/box_3.svg","full":true,"via":"fluent"}],"dot":[{"src":"assets/pics/dot_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dot_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dot_3.svg","full":true,"via":"fluent"}],"cob":[{"src":"assets/pics/cob_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cob_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cob_3.svg","full":true,"via":"fluent"}],"pod":[{"src":"assets/pics/pod_1.svg","full":true,"via":"noto"}],"hen":[{"src":"assets/pics/hen_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hen_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/hen_3.svg","full":true,"via":"fluent"}],"bug":[{"src":"assets/pics/bug_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bug_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bug_3.svg","full":true,"via":"fluent"}],"pup":[{"src":"assets/pics/pup_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pup_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pup_3.svg","full":true,"via":"fluent"}],"cub":[{"src":"assets/pics/cub_1.svg","full":false,"via":"noto"},{"src":"assets/pics/cub_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/cub_3.svg","full":false,"via":"fluent"}],"duck":[{"src":"assets/pics/duck_1.svg","full":true,"via":"noto"},{"src":"assets/pics/duck_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/duck_3.svg","full":true,"via":"fluent"}],"egg":[{"src":"assets/pics/egg_1.svg","full":true,"via":"noto"},{"src":"assets/pics/egg_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/egg_3.svg","full":true,"via":"fluent"}],"nut":[{"src":"assets/pics/nut_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nut_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/nut_3.svg","full":true,"via":"fluent"}],"gum":[{"src":"assets/pics/gum_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gum_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gum_3.svg","full":true,"via":"fluent"}],"bed":[{"src":"assets/pics/bed_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bed_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bed_3.svg","full":true,"via":"fluent"}],"pen":[{"src":"assets/pics/pen_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pen_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pen_3.svg","full":true,"via":"fluent"}],"net":[{"src":"assets/pics/net_1.svg","full":true,"via":"noto"},{"src":"assets/pics/net_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/net_3.svg","full":true,"via":"fluent"}],"cup":[{"src":"assets/pics/cup_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cup_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cup_3.svg","full":true,"via":"fluent"}],"tub":[{"src":"assets/pics/tub_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tub_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tub_3.svg","full":true,"via":"fluent"}],"bell":[{"src":"assets/pics/bell_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bell_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bell_3.svg","full":true,"via":"fluent"}],"web":[{"src":"assets/pics/web_1.svg","full":true,"via":"noto"},{"src":"assets/pics/web_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/web_3.svg","full":true,"via":"fluent"}],"sun":[{"src":"assets/pics/sun_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sun_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sun_3.svg","full":true,"via":"fluent"}],"jet":[{"src":"assets/pics/jet_1.svg","full":true,"via":"noto"},{"src":"assets/pics/jet_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/jet_3.svg","full":true,"via":"fluent"}],"bus":[{"src":"assets/pics/bus_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bus_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bus_3.svg","full":true,"via":"fluent"}],"fish":[{"src":"assets/pics/fish_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fish_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fish_3.svg","full":true,"via":"fluent"}],"chick":[{"src":"assets/pics/chick_1.svg","full":true,"via":"noto"},{"src":"assets/pics/chick_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/chick_3.svg","full":true,"via":"fluent"}],"whale":[{"src":"assets/pics/whale_1.svg","full":true,"via":"noto"},{"src":"assets/pics/whale_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/whale_3.svg","full":true,"via":"fluent"}],"cheese":[{"src":"assets/pics/cheese_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cheese_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cheese_3.svg","full":true,"via":"fluent"}],"lunch":[{"src":"assets/pics/lunch_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lunch_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lunch_3.svg","full":true,"via":"fluent"}],"peach":[{"src":"assets/pics/peach_1.svg","full":true,"via":"noto"},{"src":"assets/pics/peach_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/peach_3.svg","full":true,"via":"fluent"}],"ship":[{"src":"assets/pics/ship_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ship_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ship_3.svg","full":true,"via":"fluent"}],"chair":[{"src":"assets/pics/chair_1.svg","full":true,"via":"noto"},{"src":"assets/pics/chair_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/chair_3.svg","full":true,"via":"fluent"}],"watch":[{"src":"assets/pics/watch_1.svg","full":true,"via":"noto"},{"src":"assets/pics/watch_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/watch_3.svg","full":true,"via":"fluent"}],"wheel":[{"src":"assets/pics/wheel_1.svg","full":true,"via":"noto"},{"src":"assets/pics/wheel_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/wheel_3.svg","full":true,"via":"fluent"}],"brush":[{"src":"assets/pics/brush_1.svg","full":true,"via":"noto"},{"src":"assets/pics/brush_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/brush_3.svg","full":true,"via":"fluent"}],"brick":[{"src":"assets/pics/brick_1.svg","full":true,"via":"twemoji"},{"src":"assets/pics/brick_2.svg","full":true,"via":"own"}],"clip":[{"src":"assets/pics/clip_1.svg","full":true,"via":"twemoji"},{"src":"assets/pics/clip_2.svg","full":true,"via":"fluent"}],"bath":[{"src":"assets/pics/bath_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bath_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bath_3.svg","full":true,"via":"fluent"}],"shell":[{"src":"assets/pics/shell_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shell_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shell_3.svg","full":true,"via":"fluent"}],"tooth":[{"src":"assets/pics/tooth_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tooth_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tooth_3.svg","full":true,"via":"fluent"}],"shop":[{"src":"assets/pics/shop_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shop_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shop_3.svg","full":true,"via":"fluent"}],"frog":[{"src":"assets/pics/frog_1.svg","full":false,"via":"noto"},{"src":"assets/pics/frog_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/frog_3.svg","full":false,"via":"fluent"}],"crab":[{"src":"assets/pics/crab_1.svg","full":true,"via":"noto"},{"src":"assets/pics/crab_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/crab_3.svg","full":true,"via":"fluent"}],"drum":[{"src":"assets/pics/drum_1.svg","full":true,"via":"noto"},{"src":"assets/pics/drum_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/drum_3.svg","full":true,"via":"fluent"}],"flag":[{"src":"assets/pics/flag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/flag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/flag_3.svg","full":true,"via":"fluent"}],"clock":[{"src":"assets/pics/clock_1.svg","full":true,"via":"noto"},{"src":"assets/pics/clock_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/clock_3.svg","full":true,"via":"fluent"}],"gift":[{"src":"assets/pics/gift_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gift_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gift_3.svg","full":true,"via":"fluent"}],"sled":[{"src":"assets/pics/sled_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sled_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sled_3.svg","full":true,"via":"fluent"}],"dress":[{"src":"assets/pics/dress_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dress_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dress_3.svg","full":true,"via":"fluent"}],"truck":[{"src":"assets/pics/truck_1.svg","full":true,"via":"noto"},{"src":"assets/pics/truck_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/truck_3.svg","full":true,"via":"fluent"}],"grass":[{"src":"assets/pics/grass_1.svg","full":true,"via":"own"},{"src":"assets/pics/grass_2.svg","full":true,"via":"own"},{"src":"assets/pics/grass_3.svg","full":true,"via":"own"}],"nest":[{"src":"assets/pics/nest_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nest_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/nest_3.svg","full":true,"via":"fluent"}],"sand":[{"src":"assets/pics/sand_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sand_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sand_3.svg","full":true,"via":"fluent"}],"milk":[{"src":"assets/pics/milk_1.svg","full":true,"via":"noto"},{"src":"assets/pics/milk_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/milk_3.svg","full":true,"via":"fluent"}],"hand":[{"src":"assets/pics/hand_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hand_2.svg","full":true,"via":"twemoji"}],"tent":[{"src":"assets/pics/tent_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tent_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tent_3.svg","full":true,"via":"fluent"}],"snake":[{"src":"assets/pics/snake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snake_3.svg","full":true,"via":"fluent"}],"cake":[{"src":"assets/pics/cake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cake_3.svg","full":true,"via":"fluent"}],"grape":[{"src":"assets/pics/grape_1.svg","full":true,"via":"noto"},{"src":"assets/pics/grape_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/grape_3.svg","full":true,"via":"fluent"}],"bike":[{"src":"assets/pics/bike_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bike_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bike_3.svg","full":true,"via":"fluent"}],"plane":[{"src":"assets/pics/plane_1.svg","full":true,"via":"noto"},{"src":"assets/pics/plane_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/plane_3.svg","full":true,"via":"fluent"}],"kite":[{"src":"assets/pics/kite_1.svg","full":true,"via":"noto"},{"src":"assets/pics/kite_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/kite_3.svg","full":true,"via":"fluent"}],"slide":[{"src":"assets/pics/slide_1.svg","full":true,"via":"noto"},{"src":"assets/pics/slide_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/slide_3.svg","full":true,"via":"fluent"}],"cube":[{"src":"assets/pics/cube_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cube_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cube_3.svg","full":true,"via":"fluent"}],"game":[{"src":"assets/pics/game_1.svg","full":true,"via":"noto"},{"src":"assets/pics/game_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/game_3.svg","full":true,"via":"fluent"}],"tape":[{"src":"assets/pics/tape_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tape_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tape_3.svg","full":true,"via":"fluent"}],"bone":[{"src":"assets/pics/bone_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bone_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bone_3.svg","full":true,"via":"fluent"}],"nose":[{"src":"assets/pics/nose_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nose_2.svg","full":true,"via":"twemoji"}],"rose":[{"src":"assets/pics/rose_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rose_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rose_3.svg","full":true,"via":"fluent"}],"lake":[{"src":"assets/pics/lake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lake_3.svg","full":true,"via":"fluent"}],"cave":[{"src":"assets/pics/cave_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cave_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cave_3.svg","full":true,"via":"fluent"}],"home":[{"src":"assets/pics/home_1.svg","full":true,"via":"noto"},{"src":"assets/pics/home_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/home_3.svg","full":true,"via":"fluent"}],"gate":[{"src":"assets/pics/gate_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gate_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gate_3.svg","full":true,"via":"fluent"}],"goat":[{"src":"assets/pics/goat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/goat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/goat_3.svg","full":true,"via":"fluent"}],"bee":[{"src":"assets/pics/bee_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bee_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bee_3.svg","full":true,"via":"fluent"}],"snail":[{"src":"assets/pics/snail_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snail_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snail_3.svg","full":true,"via":"fluent"}],"soap":[{"src":"assets/pics/soap_1.svg","full":true,"via":"noto"},{"src":"assets/pics/soap_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/soap_3.svg","full":true,"via":"fluent"}],"key":[{"src":"assets/pics/key_1.svg","full":true,"via":"noto"},{"src":"assets/pics/key_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/key_3.svg","full":true,"via":"fluent"}],"snowman":[{"src":"assets/pics/snowman_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snowman_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snowman_3.svg","full":true,"via":"fluent"}],"coat":[{"src":"assets/pics/coat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/coat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/coat_3.svg","full":true,"via":"fluent"}],"boat":[{"src":"assets/pics/boat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/boat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/boat_3.svg","full":true,"via":"fluent"}],"train":[{"src":"assets/pics/train_1.svg","full":true,"via":"noto"},{"src":"assets/pics/train_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/train_3.svg","full":true,"via":"fluent"}],"rain":[{"src":"assets/pics/rain_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rain_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rain_3.svg","full":true,"via":"fluent"}],"tree":[{"src":"assets/pics/tree_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tree_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tree_3.svg","full":true,"via":"fluent"}],"seed":[{"src":"assets/pics/seed_1.svg","full":true,"via":"noto"},{"src":"assets/pics/seed_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/seed_3.svg","full":true,"via":"fluent"}],"leaf":[{"src":"assets/pics/leaf_1.svg","full":true,"via":"noto"},{"src":"assets/pics/leaf_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/leaf_3.svg","full":true,"via":"fluent"}],"beach":[{"src":"assets/pics/beach_1.svg","full":true,"via":"noto"},{"src":"assets/pics/beach_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/beach_3.svg","full":true,"via":"fluent"}],"moon":[{"src":"assets/pics/moon_1.svg","full":true,"via":"noto"},{"src":"assets/pics/moon_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/moon_3.svg","full":true,"via":"fluent"}],"cloud":[{"src":"assets/pics/cloud_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cloud_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cloud_3.svg","full":true,"via":"fluent"}],"snow":[{"src":"assets/pics/snow_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snow_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snow_3.svg","full":true,"via":"fluent"}],"rainbow":[{"src":"assets/pics/rainbow_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rainbow_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rainbow_3.svg","full":true,"via":"fluent"}],"sea":[{"src":"assets/pics/sea_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sea_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sea_3.svg","full":true,"via":"fluent"}],"day":[{"src":"assets/pics/day_1.svg","full":true,"via":"noto"},{"src":"assets/pics/day_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/day_3.svg","full":true,"via":"fluent"}],"feet":[{"src":"assets/pics/feet_1.svg","full":true,"via":"noto"},{"src":"assets/pics/feet_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/feet_3.svg","full":true,"via":"fluent"}],"bird":[{"src":"assets/pics/bird_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bird_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bird_3.svg","full":true,"via":"fluent"}],"horse":[{"src":"assets/pics/horse_1.svg","full":true,"via":"noto"},{"src":"assets/pics/horse_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/horse_3.svg","full":true,"via":"fluent"}],"turtle":[{"src":"assets/pics/turtle_1.svg","full":true,"via":"noto"},{"src":"assets/pics/turtle_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/turtle_3.svg","full":true,"via":"fluent"}],"tiger":[{"src":"assets/pics/tiger_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tiger_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tiger_3.svg","full":true,"via":"fluent"}],"corn":[{"src":"assets/pics/corn_1.svg","full":true,"via":"noto"},{"src":"assets/pics/corn_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/corn_3.svg","full":true,"via":"fluent"}],"car":[{"src":"assets/pics/car_1.svg","full":true,"via":"noto"},{"src":"assets/pics/car_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/car_3.svg","full":true,"via":"fluent"}],"fork":[{"src":"assets/pics/fork_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fork_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fork_3.svg","full":true,"via":"fluent"}],"letter":[{"src":"assets/pics/letter_1.svg","full":true,"via":"noto"},{"src":"assets/pics/letter_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/letter_3.svg","full":true,"via":"fluent"}],"paper":[{"src":"assets/pics/paper_1.svg","full":true,"via":"noto"},{"src":"assets/pics/paper_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/paper_3.svg","full":true,"via":"fluent"}],"shirt":[{"src":"assets/pics/shirt_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shirt_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shirt_3.svg","full":true,"via":"fluent"}],"girl":[{"src":"assets/pics/girl_1.svg","full":true,"via":"noto"},{"src":"assets/pics/girl_2.svg","full":true,"via":"twemoji"}],"star":[{"src":"assets/pics/star_1.svg","full":true,"via":"noto"},{"src":"assets/pics/star_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/star_3.svg","full":true,"via":"fluent"}],"park":[{"src":"assets/pics/park_1.svg","full":true,"via":"noto"},{"src":"assets/pics/park_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/park_3.svg","full":true,"via":"fluent"}],"garden":[{"src":"assets/pics/garden_1.svg","full":true,"via":"noto"},{"src":"assets/pics/garden_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/garden_3.svg","full":true,"via":"fluent"}],"morning":[{"src":"assets/pics/morning_1.svg","full":true,"via":"noto"},{"src":"assets/pics/morning_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/morning_3.svg","full":true,"via":"fluent"}],"flower":[{"src":"assets/pics/flower_1.svg","full":true,"via":"noto"},{"src":"assets/pics/flower_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/flower_3.svg","full":true,"via":"fluent"}],"sprout":[{"src":"assets/pics/sprout_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sprout_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sprout_3.svg","full":true,"via":"fluent"}],"farm":[{"src":"assets/pics/farm_1.svg","full":true,"via":"noto"},{"src":"assets/pics/farm_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/farm_3.svg","full":true,"via":"fluent"}]};
+var PHS_PIC_LIB = {"cat":[{"src":"assets/pics/cat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cat_3.svg","full":true,"via":"fluent"}],"rat":[{"src":"assets/pics/rat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rat_3.svg","full":true,"via":"fluent"}],"bat":[{"src":"assets/pics/bat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bat_3.svg","full":true,"via":"fluent"}],"ant":[{"src":"assets/pics/ant_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ant_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ant_3.svg","full":true,"via":"fluent"}],"ram":[{"src":"assets/pics/ram_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ram_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ram_3.svg","full":true,"via":"fluent"}],"ham":[{"src":"assets/pics/ham_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ham_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ham_3.svg","full":true,"via":"fluent"}],"jam":[{"src":"assets/pics/jam_1.svg","full":true,"via":"noto"},{"src":"assets/pics/jam_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/jam_3.svg","full":true,"via":"fluent"}],"yam":[{"src":"assets/pics/yam_1.svg","full":true,"via":"noto"},{"src":"assets/pics/yam_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/yam_3.svg","full":true,"via":"fluent"}],"map":[{"src":"assets/pics/map_1.svg","full":true,"via":"noto"},{"src":"assets/pics/map_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/map_3.svg","full":true,"via":"fluent"}],"bag":[{"src":"assets/pics/bag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bag_3.svg","full":true,"via":"fluent"}],"can":[{"src":"assets/pics/can_1.svg","full":true,"via":"noto"},{"src":"assets/pics/can_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/can_3.svg","full":true,"via":"fluent"}],"pan":[{"src":"assets/pics/pan_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pan_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pan_3.svg","full":true,"via":"fluent"}],"wax":[{"src":"assets/pics/wax_1.svg","full":true,"via":"noto"},{"src":"assets/pics/wax_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/wax_3.svg","full":true,"via":"fluent"}],"tag":[{"src":"assets/pics/tag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tag_3.svg","full":true,"via":"fluent"}],"hat":[{"src":"assets/pics/hat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hat_2.svg","full":true,"via":"twemoji"}],"cap":[{"src":"assets/pics/cap_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cap_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cap_3.svg","full":true,"via":"fluent"}],"van":[{"src":"assets/pics/van_1.svg","full":true,"via":"noto"},{"src":"assets/pics/van_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/van_3.svg","full":true,"via":"fluent"}],"cab":[{"src":"assets/pics/cab_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cab_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cab_3.svg","full":true,"via":"fluent"}],"pig":[{"src":"assets/pics/pig_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pig_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pig_3.svg","full":true,"via":"fluent"}],"dog":[{"src":"assets/pics/dog_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dog_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dog_3.svg","full":true,"via":"fluent"}],"fox":[{"src":"assets/pics/fox_1.svg","full":false,"via":"noto"},{"src":"assets/pics/fox_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/fox_3.svg","full":false,"via":"fluent"}],"ox":[{"src":"assets/pics/ox_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ox_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ox_3.svg","full":true,"via":"fluent"}],"hog":[{"src":"assets/pics/hog_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hog_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/hog_3.svg","full":true,"via":"fluent"}],"fin":[{"src":"assets/pics/fin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fin_3.svg","full":true,"via":"fluent"}],"kid":[{"src":"assets/pics/kid_1.svg","full":true,"via":"noto"},{"src":"assets/pics/kid_2.svg","full":true,"via":"twemoji"}],"lip":[{"src":"assets/pics/lip_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lip_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lip_3.svg","full":true,"via":"fluent"}],"pin":[{"src":"assets/pics/pin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pin_3.svg","full":true,"via":"fluent"}],"bin":[{"src":"assets/pics/bin_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bin_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bin_3.svg","full":true,"via":"fluent"}],"pot":[{"src":"assets/pics/pot_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pot_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pot_3.svg","full":true,"via":"fluent"}],"log":[{"src":"assets/pics/log_1.svg","full":true,"via":"noto"},{"src":"assets/pics/log_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/log_3.svg","full":true,"via":"fluent"}],"mop":[{"src":"assets/pics/mop_1.svg","full":true,"via":"noto"},{"src":"assets/pics/mop_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/mop_3.svg","full":true,"via":"fluent"}],"cot":[{"src":"assets/pics/cot_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cot_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cot_3.svg","full":true,"via":"fluent"}],"box":[{"src":"assets/pics/box_1.svg","full":true,"via":"noto"},{"src":"assets/pics/box_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/box_3.svg","full":true,"via":"fluent"}],"dot":[{"src":"assets/pics/dot_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dot_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dot_3.svg","full":true,"via":"fluent"}],"cob":[{"src":"assets/pics/cob_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cob_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cob_3.svg","full":true,"via":"fluent"}],"pod":[{"src":"assets/pics/pod_1.svg","full":true,"via":"noto"}],"hen":[{"src":"assets/pics/hen_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hen_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/hen_3.svg","full":true,"via":"fluent"}],"bug":[{"src":"assets/pics/bug_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bug_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bug_3.svg","full":true,"via":"fluent"}],"pup":[{"src":"assets/pics/pup_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pup_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pup_3.svg","full":true,"via":"fluent"}],"cub":[{"src":"assets/pics/cub_1.svg","full":false,"via":"noto"},{"src":"assets/pics/cub_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/cub_3.svg","full":false,"via":"fluent"}],"duck":[{"src":"assets/pics/duck_1.svg","full":true,"via":"noto"},{"src":"assets/pics/duck_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/duck_3.svg","full":true,"via":"fluent"}],"egg":[{"src":"assets/pics/egg_1.svg","full":true,"via":"noto"},{"src":"assets/pics/egg_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/egg_3.svg","full":true,"via":"fluent"}],"nut":[{"src":"assets/pics/nut_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nut_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/nut_3.svg","full":true,"via":"fluent"}],"gum":[{"src":"assets/pics/gum_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gum_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gum_3.svg","full":true,"via":"fluent"}],"bed":[{"src":"assets/pics/bed_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bed_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bed_3.svg","full":true,"via":"fluent"}],"pen":[{"src":"assets/pics/pen_1.svg","full":true,"via":"noto"},{"src":"assets/pics/pen_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/pen_3.svg","full":true,"via":"fluent"}],"net":[{"src":"assets/pics/net_1.svg","full":true,"via":"noto"},{"src":"assets/pics/net_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/net_3.svg","full":true,"via":"fluent"}],"cup":[{"src":"assets/pics/cup_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cup_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cup_3.svg","full":true,"via":"fluent"}],"tub":[{"src":"assets/pics/tub_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tub_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tub_3.svg","full":true,"via":"fluent"}],"bell":[{"src":"assets/pics/bell_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bell_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bell_3.svg","full":true,"via":"fluent"}],"web":[{"src":"assets/pics/web_1.svg","full":true,"via":"noto"},{"src":"assets/pics/web_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/web_3.svg","full":true,"via":"fluent"}],"sun":[{"src":"assets/pics/sun_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sun_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sun_3.svg","full":true,"via":"fluent"}],"jet":[{"src":"assets/pics/jet_1.svg","full":true,"via":"noto"},{"src":"assets/pics/jet_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/jet_3.svg","full":true,"via":"fluent"}],"bus":[{"src":"assets/pics/bus_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bus_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bus_3.svg","full":true,"via":"fluent"}],"fish":[{"src":"assets/pics/fish_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fish_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fish_3.svg","full":true,"via":"fluent"}],"chick":[{"src":"assets/pics/chick_1.svg","full":true,"via":"noto"},{"src":"assets/pics/chick_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/chick_3.svg","full":true,"via":"fluent"}],"whale":[{"src":"assets/pics/whale_1.svg","full":true,"via":"noto"},{"src":"assets/pics/whale_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/whale_3.svg","full":true,"via":"fluent"}],"cheese":[{"src":"assets/pics/cheese_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cheese_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cheese_3.svg","full":true,"via":"fluent"}],"lunch":[{"src":"assets/pics/lunch_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lunch_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lunch_3.svg","full":true,"via":"fluent"}],"peach":[{"src":"assets/pics/peach_1.svg","full":true,"via":"noto"},{"src":"assets/pics/peach_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/peach_3.svg","full":true,"via":"fluent"}],"ship":[{"src":"assets/pics/ship_1.svg","full":true,"via":"noto"},{"src":"assets/pics/ship_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/ship_3.svg","full":true,"via":"fluent"}],"chair":[{"src":"assets/pics/chair_1.svg","full":true,"via":"noto"},{"src":"assets/pics/chair_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/chair_3.svg","full":true,"via":"fluent"}],"watch":[{"src":"assets/pics/watch_1.svg","full":true,"via":"noto"},{"src":"assets/pics/watch_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/watch_3.svg","full":true,"via":"fluent"}],"wheel":[{"src":"assets/pics/wheel_1.svg","full":true,"via":"noto"},{"src":"assets/pics/wheel_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/wheel_3.svg","full":true,"via":"fluent"}],"brush":[{"src":"assets/pics/brush_1.svg","full":true,"via":"noto"},{"src":"assets/pics/brush_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/brush_3.svg","full":true,"via":"fluent"}],"brick":[{"src":"assets/pics/brick_1.svg","full":true,"via":"twemoji"},{"src":"assets/pics/brick_2.svg","full":true,"via":"fluent"}],"clip":[{"src":"assets/pics/clip_1.svg","full":true,"via":"twemoji"},{"src":"assets/pics/clip_2.svg","full":true,"via":"fluent"}],"bath":[{"src":"assets/pics/bath_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bath_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bath_3.svg","full":true,"via":"fluent"}],"shell":[{"src":"assets/pics/shell_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shell_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shell_3.svg","full":true,"via":"fluent"}],"tooth":[{"src":"assets/pics/tooth_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tooth_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tooth_3.svg","full":true,"via":"fluent"}],"shop":[{"src":"assets/pics/shop_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shop_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shop_3.svg","full":true,"via":"fluent"}],"frog":[{"src":"assets/pics/frog_1.svg","full":false,"via":"noto"},{"src":"assets/pics/frog_2.svg","full":false,"via":"twemoji"},{"src":"assets/pics/frog_3.svg","full":false,"via":"fluent"}],"crab":[{"src":"assets/pics/crab_1.svg","full":true,"via":"noto"},{"src":"assets/pics/crab_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/crab_3.svg","full":true,"via":"fluent"}],"drum":[{"src":"assets/pics/drum_1.svg","full":true,"via":"noto"},{"src":"assets/pics/drum_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/drum_3.svg","full":true,"via":"fluent"}],"flag":[{"src":"assets/pics/flag_1.svg","full":true,"via":"noto"},{"src":"assets/pics/flag_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/flag_3.svg","full":true,"via":"fluent"}],"clock":[{"src":"assets/pics/clock_1.svg","full":true,"via":"noto"},{"src":"assets/pics/clock_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/clock_3.svg","full":true,"via":"fluent"}],"gift":[{"src":"assets/pics/gift_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gift_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gift_3.svg","full":true,"via":"fluent"}],"sled":[{"src":"assets/pics/sled_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sled_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sled_3.svg","full":true,"via":"fluent"}],"dress":[{"src":"assets/pics/dress_1.svg","full":true,"via":"noto"},{"src":"assets/pics/dress_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/dress_3.svg","full":true,"via":"fluent"}],"truck":[{"src":"assets/pics/truck_1.svg","full":true,"via":"noto"},{"src":"assets/pics/truck_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/truck_3.svg","full":true,"via":"fluent"}],"grass":[{"src":"assets/pics/grass_1.svg","full":true,"via":"noto"},{"src":"assets/pics/grass_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/grass_3.svg","full":true,"via":"fluent"}],"nest":[{"src":"assets/pics/nest_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nest_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/nest_3.svg","full":true,"via":"fluent"}],"sand":[{"src":"assets/pics/sand_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sand_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sand_3.svg","full":true,"via":"fluent"}],"milk":[{"src":"assets/pics/milk_1.svg","full":true,"via":"noto"},{"src":"assets/pics/milk_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/milk_3.svg","full":true,"via":"fluent"}],"hand":[{"src":"assets/pics/hand_1.svg","full":true,"via":"noto"},{"src":"assets/pics/hand_2.svg","full":true,"via":"twemoji"}],"tent":[{"src":"assets/pics/tent_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tent_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tent_3.svg","full":true,"via":"fluent"}],"snake":[{"src":"assets/pics/snake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snake_3.svg","full":true,"via":"fluent"}],"cake":[{"src":"assets/pics/cake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cake_3.svg","full":true,"via":"fluent"}],"grape":[{"src":"assets/pics/grape_1.svg","full":true,"via":"noto"},{"src":"assets/pics/grape_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/grape_3.svg","full":true,"via":"fluent"}],"bike":[{"src":"assets/pics/bike_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bike_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bike_3.svg","full":true,"via":"fluent"}],"plane":[{"src":"assets/pics/plane_1.svg","full":true,"via":"noto"},{"src":"assets/pics/plane_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/plane_3.svg","full":true,"via":"fluent"}],"kite":[{"src":"assets/pics/kite_1.svg","full":true,"via":"noto"},{"src":"assets/pics/kite_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/kite_3.svg","full":true,"via":"fluent"}],"slide":[{"src":"assets/pics/slide_1.svg","full":true,"via":"noto"},{"src":"assets/pics/slide_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/slide_3.svg","full":true,"via":"fluent"}],"cube":[{"src":"assets/pics/cube_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cube_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cube_3.svg","full":true,"via":"fluent"}],"game":[{"src":"assets/pics/game_1.svg","full":true,"via":"noto"},{"src":"assets/pics/game_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/game_3.svg","full":true,"via":"fluent"}],"tape":[{"src":"assets/pics/tape_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tape_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tape_3.svg","full":true,"via":"fluent"}],"bone":[{"src":"assets/pics/bone_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bone_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bone_3.svg","full":true,"via":"fluent"}],"nose":[{"src":"assets/pics/nose_1.svg","full":true,"via":"noto"},{"src":"assets/pics/nose_2.svg","full":true,"via":"twemoji"}],"rose":[{"src":"assets/pics/rose_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rose_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rose_3.svg","full":true,"via":"fluent"}],"lake":[{"src":"assets/pics/lake_1.svg","full":true,"via":"noto"},{"src":"assets/pics/lake_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/lake_3.svg","full":true,"via":"fluent"}],"cave":[{"src":"assets/pics/cave_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cave_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cave_3.svg","full":true,"via":"fluent"}],"home":[{"src":"assets/pics/home_1.svg","full":true,"via":"noto"},{"src":"assets/pics/home_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/home_3.svg","full":true,"via":"fluent"}],"gate":[{"src":"assets/pics/gate_1.svg","full":true,"via":"noto"},{"src":"assets/pics/gate_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/gate_3.svg","full":true,"via":"fluent"}],"goat":[{"src":"assets/pics/goat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/goat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/goat_3.svg","full":true,"via":"fluent"}],"bee":[{"src":"assets/pics/bee_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bee_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bee_3.svg","full":true,"via":"fluent"}],"snail":[{"src":"assets/pics/snail_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snail_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snail_3.svg","full":true,"via":"fluent"}],"soap":[{"src":"assets/pics/soap_1.svg","full":true,"via":"noto"},{"src":"assets/pics/soap_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/soap_3.svg","full":true,"via":"fluent"}],"key":[{"src":"assets/pics/key_1.svg","full":true,"via":"noto"},{"src":"assets/pics/key_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/key_3.svg","full":true,"via":"fluent"}],"snowman":[{"src":"assets/pics/snowman_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snowman_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snowman_3.svg","full":true,"via":"fluent"}],"coat":[{"src":"assets/pics/coat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/coat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/coat_3.svg","full":true,"via":"fluent"}],"boat":[{"src":"assets/pics/boat_1.svg","full":true,"via":"noto"},{"src":"assets/pics/boat_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/boat_3.svg","full":true,"via":"fluent"}],"train":[{"src":"assets/pics/train_1.svg","full":true,"via":"noto"},{"src":"assets/pics/train_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/train_3.svg","full":true,"via":"fluent"}],"rain":[{"src":"assets/pics/rain_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rain_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rain_3.svg","full":true,"via":"fluent"}],"tree":[{"src":"assets/pics/tree_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tree_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tree_3.svg","full":true,"via":"fluent"}],"seed":[{"src":"assets/pics/seed_1.svg","full":true,"via":"noto"},{"src":"assets/pics/seed_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/seed_3.svg","full":true,"via":"fluent"}],"leaf":[{"src":"assets/pics/leaf_1.svg","full":true,"via":"noto"},{"src":"assets/pics/leaf_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/leaf_3.svg","full":true,"via":"fluent"}],"beach":[{"src":"assets/pics/beach_1.svg","full":true,"via":"noto"},{"src":"assets/pics/beach_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/beach_3.svg","full":true,"via":"fluent"}],"moon":[{"src":"assets/pics/moon_1.svg","full":true,"via":"noto"},{"src":"assets/pics/moon_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/moon_3.svg","full":true,"via":"fluent"}],"cloud":[{"src":"assets/pics/cloud_1.svg","full":true,"via":"noto"},{"src":"assets/pics/cloud_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/cloud_3.svg","full":true,"via":"fluent"}],"snow":[{"src":"assets/pics/snow_1.svg","full":true,"via":"noto"},{"src":"assets/pics/snow_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/snow_3.svg","full":true,"via":"fluent"}],"rainbow":[{"src":"assets/pics/rainbow_1.svg","full":true,"via":"noto"},{"src":"assets/pics/rainbow_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/rainbow_3.svg","full":true,"via":"fluent"}],"sea":[{"src":"assets/pics/sea_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sea_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sea_3.svg","full":true,"via":"fluent"}],"day":[{"src":"assets/pics/day_1.svg","full":true,"via":"noto"},{"src":"assets/pics/day_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/day_3.svg","full":true,"via":"fluent"}],"feet":[{"src":"assets/pics/feet_1.svg","full":true,"via":"noto"},{"src":"assets/pics/feet_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/feet_3.svg","full":true,"via":"fluent"}],"bird":[{"src":"assets/pics/bird_1.svg","full":true,"via":"noto"},{"src":"assets/pics/bird_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/bird_3.svg","full":true,"via":"fluent"}],"horse":[{"src":"assets/pics/horse_1.svg","full":true,"via":"noto"},{"src":"assets/pics/horse_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/horse_3.svg","full":true,"via":"fluent"}],"turtle":[{"src":"assets/pics/turtle_1.svg","full":true,"via":"noto"},{"src":"assets/pics/turtle_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/turtle_3.svg","full":true,"via":"fluent"}],"tiger":[{"src":"assets/pics/tiger_1.svg","full":true,"via":"noto"},{"src":"assets/pics/tiger_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/tiger_3.svg","full":true,"via":"fluent"}],"corn":[{"src":"assets/pics/corn_1.svg","full":true,"via":"noto"},{"src":"assets/pics/corn_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/corn_3.svg","full":true,"via":"fluent"}],"car":[{"src":"assets/pics/car_1.svg","full":true,"via":"noto"},{"src":"assets/pics/car_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/car_3.svg","full":true,"via":"fluent"}],"fork":[{"src":"assets/pics/fork_1.svg","full":true,"via":"noto"},{"src":"assets/pics/fork_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/fork_3.svg","full":true,"via":"fluent"}],"letter":[{"src":"assets/pics/letter_1.svg","full":true,"via":"noto"},{"src":"assets/pics/letter_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/letter_3.svg","full":true,"via":"fluent"}],"paper":[{"src":"assets/pics/paper_1.svg","full":true,"via":"noto"},{"src":"assets/pics/paper_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/paper_3.svg","full":true,"via":"fluent"}],"shirt":[{"src":"assets/pics/shirt_1.svg","full":true,"via":"noto"},{"src":"assets/pics/shirt_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/shirt_3.svg","full":true,"via":"fluent"}],"girl":[{"src":"assets/pics/girl_1.svg","full":true,"via":"noto"},{"src":"assets/pics/girl_2.svg","full":true,"via":"twemoji"}],"star":[{"src":"assets/pics/star_1.svg","full":true,"via":"noto"},{"src":"assets/pics/star_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/star_3.svg","full":true,"via":"fluent"}],"park":[{"src":"assets/pics/park_1.svg","full":true,"via":"noto"},{"src":"assets/pics/park_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/park_3.svg","full":true,"via":"fluent"}],"garden":[{"src":"assets/pics/garden_1.svg","full":true,"via":"noto"},{"src":"assets/pics/garden_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/garden_3.svg","full":true,"via":"fluent"}],"morning":[{"src":"assets/pics/morning_1.svg","full":true,"via":"noto"},{"src":"assets/pics/morning_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/morning_3.svg","full":true,"via":"fluent"}],"flower":[{"src":"assets/pics/flower_1.svg","full":true,"via":"noto"},{"src":"assets/pics/flower_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/flower_3.svg","full":true,"via":"fluent"}],"sprout":[{"src":"assets/pics/sprout_1.svg","full":true,"via":"noto"},{"src":"assets/pics/sprout_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/sprout_3.svg","full":true,"via":"fluent"}],"farm":[{"src":"assets/pics/farm_1.svg","full":true,"via":"noto"},{"src":"assets/pics/farm_2.svg","full":true,"via":"twemoji"},{"src":"assets/pics/farm_3.svg","full":true,"via":"fluent"}]};
 
 /* Storybook picture set: OUR OWN illustrations, generated
  in one locked warm-watercolour style (see the design
@@ -830,8 +983,10 @@ if (typeof module !== 'undefined' && module.exports) {
     PHS_STORYBOOK: PHS_STORYBOOK,
     PHS_EMOTION_ADJS: PHS_EMOTION_ADJS, PHS_MASS_NOUNS: PHS_MASS_NOUNS, PHS_PLURAL_NOUNS: PHS_PLURAL_NOUNS,
     PHS_VERB_FRAMES: PHS_VERB_FRAMES, phsNounClass: phsNounClass, phsIsAnimateClass: phsIsAnimateClass,
-    PHS_ADJ_FIT: PHS_ADJ_FIT, PHS_ADJ_NOUN_FIT: PHS_ADJ_NOUN_FIT, phsAdjFit: phsAdjFit, phsPlaceFit: phsPlaceFit, phsSoundList: phsSoundList,
-    PHS_VERB_OBJECT_NOUNS: PHS_VERB_OBJECT_NOUNS, PHS_VERB_SUBJECT_NOUNS: PHS_VERB_SUBJECT_NOUNS,
+    PHS_ADJ_FIT: PHS_ADJ_FIT, phsAdjFit: phsAdjFit, phsPlaceFit: phsPlaceFit, phsSoundList: phsSoundList,
+    PHS_NOUN_TAGS: PHS_NOUN_TAGS, phsNounTags: phsNounTags, PHS_GROUND_TAGS: PHS_GROUND_TAGS,
+    phsGroundTags: phsGroundTags, phsFits: phsFits, phsOwnable: phsOwnable,
+    PHS_SENTENCE_BLOCKLIST: PHS_SENTENCE_BLOCKLIST, PHS_DATA_VERSION: PHS_DATA_VERSION,
     PHS_LEVEL_BLURBS: PHS_LEVEL_BLURBS, phsLevelBlurb: phsLevelBlurb,
     phsLevelById: phsLevelById, phsActivityById: phsActivityById, phsCumulative: phsCumulative
   };

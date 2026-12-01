@@ -6,7 +6,7 @@
 <title>PhonicsStrip Studio Pro — Songlap Deals</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;700;800&family=Andika:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -94,6 +94,7 @@
             <input id="in-child" type="text" placeholder="e.g. Ava">
           </label>
         </div>
+        <p class="hint warn" id="title-warn" hidden></p>
         <div class="row">
           <button id="newset-btn" class="btn btn-ghost" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg> Give me different sentences</button>
           <span class="hint" id="seed-note"></span>
@@ -108,8 +109,8 @@
         <p class="hint" id="pack-blurb"></p>
         <div class="pack-preview" id="pack-preview"></div>
         <div class="row" style="margin-top:10px">
-          <button id="shuffle-pics-btn" class="btn btn-ghost btn-small" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg> Shuffle pictures</button>
-          <span class="hint">Every new book already picks a fresh mix of pictures by itself — shuffle only forces a new mix right now.</span>
+          <button id="shuffle-pics-btn" class="btn btn-ghost btn-small" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg> Shuffle pictures</button>
+          <span class="hint">Each new book gets new word lists and sentences. In the Illustrated style, words with more than one picture rotate between books.</span>
         </div>
       </section>
 
@@ -194,9 +195,9 @@
         <div class="row">
           <label class="field">Book size (page size)
             <select id="trim-select">
-              <option value="letter">US Letter (8.5 × 11 in)</option>
+              <option value="letter" selected>8.5 × 11 in — the KDP workbook standard (recommended)</option>
               <option value="a4">A4</option>
-              <option value="8.5x10">8.5 × 10 in (the usual Amazon KDP kids’ size)</option>
+              <option value="8.5x10">8.5 × 10 in</option>
             </select>
           </label>
           <label class="field">Your business / brand <span class="opt">(prints on the book)</span>
@@ -245,7 +246,9 @@
         <div id="pc-body"><p class="hint">Checking your book…</p></div>
         <div class="row">
           <button id="pc-sync-btn" class="btn btn-ghost btn-small" type="button">Send this page count to the KDP cover maker below</button>
+          <button id="pc-pad-btn" class="btn btn-ghost btn-small" type="button">Add a “Great Job!” pad page (makes the page count even)</button>
         </div>
+        <p class="hint">Selling on Amazon KDP? Use <b>Interior PDF</b> for the book’s inside pages and the <b>KDP cover maker</b> below for the paperback cover — KDP wants them as two separate files.</p>
       </section>
 
       <section class="panel panel-build">
@@ -256,7 +259,8 @@
         </div>
         <p id="build-status" class="hint"></p>
         <div class="row">
-          <button id="print-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Save PDF</button>
+          <button id="print-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Save PDF (whole book)</button>
+          <button id="print-interior-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Interior PDF (no covers — for KDP)</button>
           <button id="png-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg> Download front cover picture (PNG)</button>
         </div>
         <div class="pv-bar" id="pv-bar" hidden>
@@ -347,12 +351,13 @@
             <input id="wrap-title" type="text" value="My First Reading Book">
           </label>
           <label class="field grow">Subtitle <span class="opt">(optional)</span>
-            <input id="wrap-subtitle" type="text" placeholder="e.g. Decodable Reading Strips with Focus Words">
+            <input id="wrap-subtitle" type="text" placeholder="e.g. Short-A Words Practice for Beginners">
           </label>
           <label class="field">Author / brand
             <input id="wrap-author" type="text" value="Songlap Deals">
           </label>
         </div>
+        <p class="hint warn" id="wrap-title-warn" hidden></p>
         <div class="row">
           <label class="field">Pages inside the book
             <input id="wrap-pages" type="number" min="1" max="800" value="80">
