@@ -458,9 +458,9 @@ var PHS_PLURAL_NOUNS = ['feet'];
    may travel "to the {place}". 'any' matches every class. */
 function VF(s, o, i, m) { return { s: s, o: o || null, i: !!i, m: !!m }; }
 var PHS_VERB_FRAMES = {
-  nap: VF(['person', 'animal'], null, 1), pat: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
-  tap: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']), wag: VF(['animal'], null, 1),
-  dab: VF(['person', 'animal'], ['animal', 'person', 'objects', 'clothes', 'transport', 'home', 'food', 'body']),
+  nap: VF(['person', 'animal'], null, 1), pat: VF(['person', 'animal'], ['animal', 'person', 'body']),
+  tap: VF(['person', 'animal'], ['animal', 'person', 'objects', 'body']), wag: VF(['animal'], null, 1),
+  dab: VF(['person', 'animal'], ['body']),
   sit: VF(['person', 'animal'], null, 1), dig: VF(['person', 'animal'], ['objects', 'nature']),
   hop: VF(['person', 'animal'], null, 1, 1), jog: VF(['person', 'animal'], null, 1, 1),
   nod: VF(['person', 'animal'], null, 1), sip: VF(['person', 'animal'], ['food']),
@@ -824,21 +824,21 @@ function phsListWords(tokens) {
    out every word") was wrong on advanced books. */
 var PHS_LEVEL_BLURBS = [
   { head: 'A gentle first step into reading',
-    body: 'this book was written to be read <b>by</b> your child. Every sentence uses only short-a words and the Focus Words, so a beginner can sound out every word — no guessing, no memorised word lists, just real reading from the very first page.' },
+    body: 'this book was written to be read <b>by</b> your child. Sentences use Level sounds + Focus Words, so a beginner can practise sounding out words and enjoy real reading from the very first page.' },
   { head: 'Growing confidence, word by word',
-    body: 'this book adds short-i and short-o words to everything from Level 1. Every sentence uses only the sounds taught up to Level 2, so your child can sound out every word — and feel how much further they can read already.' },
+    body: 'this book adds short-i and short-o words to everything from Level 1. Sentences use Level sounds + Focus Words for Level 2, so your child can practise sounding out words — and feel how much further they can read already.' },
   { head: 'All five short vowels, mastered',
-    body: 'with short-e and short-u complete, your child can now sound out any short-vowel word. Every sentence uses only the sounds taught up to Level 3 — longer practice, the same promise: no guessing, just real reading.' },
+    body: 'with short-e and short-u complete, your child can now practise short-vowel words. Sentences use Level sounds + Focus Words for Level 3 — longer practice, just real reading.' },
   { head: 'Two letters, one sound',
-    body: 'this book unlocks the digraphs — ' + phsListWords(phsSoundList(4)) + '. Every sentence uses only the sounds taught up to Level 4, so your child can sound out every word, digraphs included, with no guessing.' },
+    body: 'this book unlocks the digraphs — ' + phsListWords(phsSoundList(4)) + '. Sentences use Level sounds + Focus Words for Level 4, so your child can practise sounding out words, digraphs included.' },
   { head: 'Blends made easy',
-    body: 'this book teaches consonant blends — the ' + phsListWords(phsSoundList(5)) + ' sounds that open up hundreds of new words. Every sentence uses only the sounds taught up to Level 5, so blends are practised, never guessed.' },
+    body: 'this book teaches consonant blends — the ' + phsListWords(phsSoundList(5)) + ' sounds that open up hundreds of new words. Sentences use Level sounds + Focus Words for Level 5, so blends are practised in context.' },
   { head: 'The magic e changes everything',
-    body: 'this book introduces silent-e words — cap becomes cape, kit becomes kite. Every sentence uses only the sounds taught up to Level 6, so your child can sound out every word, magic e included.' },
+    body: 'this book introduces silent-e words — cap becomes cape, kit becomes kite. Sentences use Level sounds + Focus Words for Level 6, so your child can practise sounding out words, magic e included.' },
   { head: 'Vowel teams, longer reads',
-    body: 'this book teaches vowel teams — ' + phsSoundList(7).join(', ') + ' and more — the patterns inside most real storybooks. Every sentence uses only the sounds taught up to Level 7, so longer words stay decodable, never guessed.' },
+    body: 'this book teaches vowel teams — ' + phsSoundList(7).join(', ') + ' and more — the patterns inside most real storybooks. Sentences use Level sounds + Focus Words for Level 7, so longer words stay accessible.' },
   { head: 'Reading like a champion',
-    body: 'the final level: r-controlled vowels (car, bird, corn) and longer two-clause sentences. Every sentence uses only the sounds taught through Level 8 — your child finishes the series reading rich, real sentences all by themselves.' }
+    body: 'the final level: r-controlled vowels (car, bird, corn) and longer two-clause sentences. Sentences use Level sounds + Focus Words through Level 8 — your child finishes the series reading rich, real sentences with growing independence.' }
 ];
 function phsLevelBlurb(levelId) {
   return PHS_LEVEL_BLURBS[levelId - 1] || PHS_LEVEL_BLURBS[0];
@@ -855,7 +855,7 @@ var PHS_ACTIVITIES = [
     how: 'Read the sentence, then draw exactly what it says in the empty frame.' },
   { id: 'comp', name: 'Picture Comprehension', answers: true,
     blurb: 'A little scene and passage, then Who / What / Where questions with 3 choices.',
-    how: 'Look at the picture, read the passage, then circle the right answer to each question.' },
+    how: 'Look at the picture and read the passage. A grown-up reads each question aloud, then circle the right answer.' },
   { id: 'trace', name: 'Trace the Sentence', answers: false,
     blurb: 'Trace the sentence on primary lines, then write it yourself on the blank lines.',
     how: 'Trace over the light letters, then write the sentence yourself on the empty lines.' },
