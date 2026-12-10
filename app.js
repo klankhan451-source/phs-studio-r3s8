@@ -1193,6 +1193,30 @@ if (typeof module !== 'undefined' && module.exports) {
     printDocument(currentInterior.html, currentInterior.css, currentInterior.docTitle);
   }
 
+  /* Direct PDF download (pdf.js): read-only access to the
+   * documents the print buttons use, plus the progress modal.
+   * The print flow above is unchanged. */
+  window.PHS_PDF_EXPORT = {
+    whole: function () {
+      if (builtBook && builtBook.book) {
+        return {
+          html: builtBook.book.html,
+          css: currentInterior ? currentInterior.css :
+            (currentPrint ? currentPrint.css : ''),
+          docTitle: currentPrint && currentPrint.docTitle ?
+            currentPrint.docTitle : (draft ? draft.title : '')
+        };
+      }
+      return currentPrint;
+    },
+    interior: function () { return currentInterior; },
+    series: function () { return seriesDoc; },
+    pmShow: pmShow,
+    pmStep: pmStep,
+    pmHide: pmHide,
+    cancelled: function () { return pmCancelled; }
+  };
+
   /* Front cover PNG, drawn on canvas (same approach as our
      other tools): 8.5in wide at 200dpi. */
   function roundRect(ctx, x, y, w, h, r) {
