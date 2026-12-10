@@ -1076,7 +1076,7 @@ if (typeof module !== 'undefined' && module.exports) {
       return mode === 'all' || (i >= preview.page && i < preview.page + per);
     });
     if (!visible.length) return;
-    var naturalW = visible.reduce(function (a, p) { return a + p.offsetWidth; }, 0) + (mode === 'spread' ? 18 : 0);
+    var naturalW = mode === 'spread' ? visible.reduce(function (a, p) { return a + p.offsetWidth; }, 0) + 18 : visible.reduce(function (a, p) { return Math.max(a, p.offsetWidth); }, 0);
     var naturalH = mode === 'all'
       ? visible.reduce(function (a, p) { return a + p.offsetHeight + 18; }, 0)
       : Math.max.apply(null, visible.map(function (p) { return p.offsetHeight; }));
@@ -1358,7 +1358,7 @@ if (typeof module !== 'undefined' && module.exports) {
       /* benefit + author on the hill */
       ctx.fillStyle = scene.benefitInk;
       ctx.font = '800 56px "Nunito", "Andika", sans-serif';
-      ctx.fillText('Every sentence uses ONLY Level ' + draft.level + ' sounds — zero guessing!', W / 2, H - 218);
+      ctx.fillText('Sentences use Level ' + draft.level + ' sounds + Focus Words', W / 2, H - 218);
       ctx.font = '700 52px "Nunito", "Andika", sans-serif';
       ctx.fillText('By ' + (opts.business || 'Songlap Deals'), W / 2, H - 126);
       canvas.toBlob(function (blob) {
@@ -1792,7 +1792,7 @@ if (typeof module !== 'undefined' && module.exports) {
     roundRect(ctx, 100, by, W - 200, 118, 24); ctx.fill();
     ctx.fillStyle = scene.badgeText;
     ctx.font = '800 41px "Nunito", "Andika", sans-serif';
-    ctx.fillText('★ Adventure Progress Tracker  •  ★ Completion Certificate  •  ★ Full Answer Key Included', W / 2, by + 76);
+    ctx.fillText('★ Adventure Progress Tracker  •  ★ Completion Certificate  •  ★ Answer Key Included', W / 2, by + 76);
     /* bottom-left: series + author note */
     var author = opts.business || 'Songlap Deals';
     ctx.textAlign = 'left';
@@ -1985,7 +1985,7 @@ if (typeof module !== 'undefined' && module.exports) {
       totalItems: draft ? draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0) : 0,
       insideList: inside,
       bookCode: draft && draft.bookCode ? draft.bookCode : null,
-      blurb: 'Every sentence in this book uses only this level’s sounds plus the focus words — so young readers read the words, never guess. The three pictures on each strip come from the same group, so the words do the work, not the pictures.'
+      blurb: 'Sentences use Level sounds + Focus Words — to support confident reading. The three pictures on each strip come from the same group, so the words do the work, not the pictures.'
     };
   }
 
@@ -2034,10 +2034,10 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!body) return;
     if (!draft) { body.innerHTML = '<p class="hint">Your checks appear here once the book’s pages are ready.</p>'; return; }
     var opts = readBookOpts();
-    var pages = builtBook ? builtBook.book.pageCount : BK.estimatePageCount(draft, opts);
+    var pages = builtBook ? builtBook.book.interiorPageCount : BK.estimatePageCount(draft, opts) - 2;
     var est = !builtBook;
     var paper = $('wrap-paper').value;
-    var dims = BK.wrapCoverDims(pages, paper, opts.trim === '8.5x10' ? '8.5x10' : '8.5x11');
+    var dims = BK.wrapCoverDims(pages, paper, opts.trim === 'a4' ? 'a4' : (opts.trim === '8.5x10' ? '8.5x10' : '8.5x11'));
     var rows = '';
     rows += '<div class="pc-row ' + (pages >= 24 ? 'pc-ok' : 'pc-warn') + '"><span class="pc-ic">' +
       (pages >= 24 ? '✓' : '!') + '</span><span><b>' + pages + ' pages</b>' + (est ? ' (a close guess — press Generate for the exact count)' : '') +
@@ -2159,7 +2159,7 @@ if (typeof module !== 'undefined' && module.exports) {
       rows += '<div class="pc-row pc-warn"><span class="pc-ic">!</span><span><b>Your own sentences:</b> these words are not taught yet at this level, so those sentences cannot be sounded out completely here: ' +
         warnList.map(escapeHtml).join(', ') + '. Edit them on the Build tab, or use them in a higher-level book.</span></div>';
     }
-    rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span>Answer keys are drawn from the printed pages themselves — they always match.</span></div>';
+    rows += '<div class="pc-row pc-ok"><span class="pc-ic">✓</span><span>Answer keys for activities with set answers are drawn from the printed pages themselves.</span></div>';
     body.innerHTML = rows;
   }
 
@@ -2495,7 +2495,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
     /* print check -> wrap builder one-click sync */
     $('pc-sync-btn').addEventListener('click', function () {      if (!draft) return;
-      var pages = builtBook ? builtBook.book.pageCount : BK.estimatePageCount(draft, readBookOpts());
+      var pages = builtBook ? builtBook.book.interiorPageCount : BK.estimatePageCount(draft, readBookOpts()) - 2;
       $('wrap-pages').value = pages;
       updateWrapDims();
       /* the cover maker starts collapsed (pro section) —
