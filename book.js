@@ -193,13 +193,13 @@ var LEVELS_SHORT = ['Short A', 'Short I & O', 'Short E & U', 'Digraphs', 'Blends
 function bookCss(design, opts) {
   var d = effectiveDesign(design, opts);
   var T = TRIMS[opts.trim] || TRIMS.letter;
-  var coverH = (T.hmm - PAGE_MARGIN.top - PAGE_MARGIN.bottom - 1.5).toFixed(1) + 'mm';
+  var coverH = (T.hmm - PAGE_MARGIN.top - PAGE_MARGIN.bottom - 1.5).toFixed(1) + 'mm'; var contentW = contentWidthMm(opts).toFixed(1) + 'mm'; var contentH = coverH;
   var bw = opts.bw ? '.bk-page .pic { filter: grayscale(1); }' : '';
   var dispFont = (typeof PHS_DISPLAY_FONT !== 'undefined') ? PHS_DISPLAY_FONT : d.headerFont;
   return '' +
   '@page { size: ' + T.w + ' ' + T.h + '; margin: ' + PAGE_MARGIN.top + 'mm ' + PAGE_MARGIN.outside + 'mm ' + PAGE_MARGIN.bottom + 'mm ' + PAGE_MARGIN.gutter + 'mm; }' +
   '@page :left { margin: ' + PAGE_MARGIN.top + 'mm ' + PAGE_MARGIN.gutter + 'mm ' + PAGE_MARGIN.bottom + 'mm ' + PAGE_MARGIN.outside + 'mm; }' +
-  '.bk-page { page-break-after: always; break-after: page; font-family: ' + d.cellFont + '; color: ' + d.cellText + '; }' +
+  '.bk-page { width: ' + contentW + '; height: ' + contentH + '; overflow: hidden; box-sizing: border-box; page-break-after: always; break-after: page; font-family: ' + d.cellFont + '; color: ' + d.cellText + '; }' +
   '.bk-page:last-child { page-break-after: auto; break-after: auto; }' +
   bw +
   /* shared bits — every activity page: a header row (level
@@ -1493,7 +1493,7 @@ function smSceneSvg(design) {
    strip instead (scene.benefitBg). */
 function smBenefitHtml(scene, level, author) {
   var ink = scene.benefitBg ? scene.benefitStripInk : scene.benefitInk;
-  var lines = '<div class="sm-benefit" style="color:' + ink + '">Every sentence uses ONLY Level ' + level + ' sounds — zero guessing!</div>' +
+  var lines = '<div class="sm-benefit" style="color:' + ink + '">Sentences use Level ' + level + ' sounds + Focus Words</div>' +
     '<div class="sm-author" style="color:' + ink + '">By ' + esc(author) + '</div>';
   if (scene.benefitBg) {
     return '<div class="sm-benefit-strip" style="background:' + scene.benefitBg + '">' + lines + '</div>';
@@ -1622,7 +1622,7 @@ function belongsToPage(data, opts, design) {
     '<h2>This book belongs to</h2>' +
     '<div class="belong-name">' + esc(data.childName || '') + '</div>' +
     '<p>My reading level: <b>' + esc(data.levelName) + '</b></p>' +
-    '<p style="margin-top:4mm">When I finish this book, I can read every word in it — because every sentence uses only the sounds I have learned!</p>' +
+    '<p style="margin-top:4mm">When I finish this book, I will be a stronger reader — sentences use Level sounds + Focus Words!</p>' +
     '<div class="front-small">© ' + esc(opts.business || 'Songlap Deals') + '. ' +
     'The finished books made with this tool may be sold; the tool itself must never be shared or resold.</div>' +
     '</div></div>';
@@ -1641,10 +1641,10 @@ function howToPage(data, opts) {
     return '<li><b>' + esc(s.activity.name) + '.</b> ' + esc(s.activity.how || '') + '</li>';
   }).join('');
   return '<div class="bk-page bk-howto"><h2>How to use this book</h2>' +
-    '<p><b>For parents and teachers:</b> this is a decodable reader. Every sentence in the activity pages uses <b>only</b> the phonics patterns for ' +
-    esc(data.levelName) + ' (' + esc(patternsShort(data.patterns)) + ') plus the Focus Words on the next page. If a child can sound out the patterns, they can read every sentence — no guessing from the pictures: the three pictures on each strip are near-misses from the same group, so the words must be read.</p>' +
+    '<p><b>For parents and teachers:</b> this is a decodable reader. Sentences use Level sounds + Focus Words: the phonics patterns for ' +
+    esc(data.levelName) + ' (' + esc(patternsShort(data.patterns)) + ') plus the Focus Words on the next page. The three pictures on each strip are near-misses from the same group, so the words should be read. Note: Picture Comprehension questions are read aloud by an adult.</p>' +
     '<h3 style="margin:4mm 0 2mm">The activities</h3><ul>' + lis + '</ul>' +
-    '<p style="margin-top:4mm">Colour a star on the Progress Tracker for every page finished. The Super Reader Certificate at the back celebrates finishing the whole book. Answer keys for every activity are at the back, in the same order as the pages.</p>' +
+    '<p style="margin-top:4mm">Colour a star on the Progress Tracker for every page finished. The Super Reader Certificate at the back celebrates finishing the whole book. Answer keys for activities with set answers are at the back, in the same order as the pages.</p>' +
     '</div>';
 }
 
@@ -1657,7 +1657,7 @@ function focusWordsPage(data, opts) {
     '<div class="focus-grid">' + words + '</div>' +
     '<p class="focus-note"><b>Sounds in this book:</b> ' + esc(data.patterns) +
     /* Level 1 has no levels before it (audit D4) */
-    (data.level > 1 ? ' — plus every sound from the levels before.' : '.') + '</p>' +
+    (data.level > 1 ? ' — plus sounds from earlier levels.' : '.') + '</p>' +
     '</div>';
 }
 
@@ -1798,7 +1798,7 @@ function backCoverPage(data, opts) {
     '<div class="sm-grid">' + cards + '</div>' +
     '<div class="sm-bonus" style="background:' + scene.badge + ';color:' + scene.badgeText + '">' +
     '<span class="sm-peek">' + smMascotSvg(data.level, design) + '</span>' +
-    '★ Adventure Progress Tracker &nbsp;•&nbsp; ★ Completion Certificate &nbsp;•&nbsp; ★ Full Answer Key Included</div>' +
+    '★ Adventure Progress Tracker &nbsp;•&nbsp; ★ Completion Certificate &nbsp;•&nbsp; ★ Answer Key Included</div>' +
     '<div class="sm-b-bottom"><div class="sm-b-left">' +
     '<div class="sm-series" style="color:' + scene.titleA + '">LEVEL ' + data.level + ' OF THE EARLY PHONICS SERIES</div>' +
     '<p class="sm-authornote" style="color:' + (design.coverText || SM_INK) + '"><b>' + esc(author) + '</b> creates structured, kid-friendly workbooks that make early reading feel like a game — every page a small win your child can finish and feel proud of.</p>' +
@@ -1953,11 +1953,11 @@ var WRAP_BLEED_IN = 0.125;
 var WRAP_SPINE_TEXT_MIN_PAGES = 80;
 
 /* wrapCoverDims(pageCount, paper, trimId) — pure maths.
-   trimId: '8.5x11' (default) or '8.5x10'. */
+   trimId: '8.5x11' (default), '8.5x10' or 'a4' (8.27 x 11.69). */
 function wrapCoverDims(pageCount, paper, trimId) {
   var factor = WRAP_PAPER_FACTORS[paper] || WRAP_PAPER_FACTORS.white;
-  var trimW = 8.5;
-  var trimH = trimId === '8.5x10' ? 10 : 11;
+  var trimW = trimId === 'a4' ? 8.27 : 8.5;
+  var trimH = trimId === 'a4' ? 11.69 : (trimId === '8.5x10' ? 10 : 11);
   var spine = Math.round(pageCount * factor * 1000) / 1000;
   var totalWidth = Math.round((WRAP_BLEED_IN + trimW + spine + trimW + WRAP_BLEED_IN) * 1000) / 1000;
   var totalHeight = Math.round((trimH + 2 * WRAP_BLEED_IN) * 1000) / 1000;
@@ -2074,7 +2074,7 @@ function wrapCoverHtml(meta, design, dims, pack) {
     '<div class="sm-grid">' + cards + '</div>' +
     '<div class="sm-bonus" style="background:' + scene.badge + ';color:' + scene.badgeText + '">' +
     '<span class="sm-peek">' + smMascotSvg(level, design) + '</span>' +
-    '★ Adventure Progress Tracker &nbsp;•&nbsp; ★ Completion Certificate &nbsp;•&nbsp; ★ Full Answer Key Included</div>' +
+    '★ Adventure Progress Tracker &nbsp;•&nbsp; ★ Completion Certificate &nbsp;•&nbsp; ★ Answer Key Included</div>' +
     '<div class="sm-b-bottom"><div class="sm-b-left">' +
     '<div class="sm-series" style="color:' + scene.titleA + '">LEVEL ' + level + ' OF THE EARLY PHONICS SERIES</div>' +
     '<p class="sm-authornote" style="color:' + design.coverText + '"><b>' + esc(author) + '</b> creates structured, kid-friendly workbooks that make early reading feel like a game — every page a small win your child can finish and feel proud of.</p>' +
@@ -2118,17 +2118,17 @@ function listingKitFor(data, facts) {
   }).join(' · ');
   var levelShort = (LEVELS_SHORT[data.level - 1] || data.patterns);
   var kdpTitle = data.title + ' — ' + data.levelName + ' Decodable Reader: ' +
-    totalItems + ' Phonics Reading Strips with Answer Keys (Ages 4–7)';
+    totalItems + ' Phonics Reading Strips with Answer keys for activities with set answers (Ages 4–7)';
   var kdpSubtitle = data.patterns + ' · decodable sentences written with only this level’s sounds, near-miss picture choices, ' +
     'progress tracker and Super Reader certificate · ' + pageCount + ' pages · ' + trimLabel;
   var blurbHead = (data.blurb && data.blurb.head) || 'A gentle first step into reading';
   var kdpDescription =
     blurbHead + '. Every sentence in ' + data.title + ' is written with only the sounds of ' +
     data.levelName + ' (' + data.patterns + '), using only this level’s sounds plus its Focus Words — so a child ' +
-    'can sound out every word, with no guessing and no memorised word lists.\n\n' +
+    'can practise sounding out words. Sentences use Level sounds + Focus Words.\n\n' +
     'What’s inside (' + pageCount + ' pages):\n' + actList + '\n' +
     'Plus a “This book belongs to” page, a how-to page for parents and teachers, the Focus Words page, ' +
-    'a Progress Tracker, a Super Reader Certificate, full answer keys and a designed back cover.\n\n' +
+    'a Progress Tracker, a Super Reader Certificate, Answer keys for activities with set answers and a designed back cover.\n\n' +
     'The three pictures on each strip are near-misses from the same group, so children must read the words — ' +
     'not guess from the picture type. Levels are cumulative: this book keeps every sound from the levels before it.\n\n' +
     'For ages 4–7 · Kindergarten and Grade 1 · classroom, homeschool and reading intervention.';
@@ -2142,13 +2142,13 @@ function listingKitFor(data, facts) {
     'early reader workbook ages 4-7'
   ];
   var etsyTitle = data.title + ' | ' + data.levelName + ' Decodable Reading Strips | Printable Phonics Workbook | ' +
-    totalItems + ' Activities with Answer Keys | Ages 4–7';
+    totalItems + ' Activities with Answer keys for activities with set answers | Ages 4–7';
   var bullets = [
     pageCount + ' print-ready pages (' + trimLabel + '), designed front and back covers included',
     totalItems + ' activities: ' + actNames.join(', '),
     'Written only with the sounds of ' + data.levelName + ' — ' + data.patterns,
     data.focusWords.length + ' Focus Words (sight words) practised in context',
-    'Full answer keys, Progress Tracker and Super Reader Certificate included',
+    'Answer keys for activities with set answers, Progress Tracker and Super Reader Certificate included',
     'Near-miss picture choices on every strip — children read the words, not guess',
     'Print at 100% scale; the matching KDP wrap cover can be made in the same studio'
   ];
