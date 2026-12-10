@@ -1233,15 +1233,15 @@ if (typeof module !== 'undefined' && module.exports) {
     var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
     var totalItems = draft.sections.reduce(function (a, s) { return a + s.items.length; }, 0);
-    var heroSvg = BK.smHeroSvg(draft.level, d).replace('<svg', '<svg width="1320" height="800"');
+    var heroSvg = BK.smHeroSvg(draft.level, d).replace('<svg', '<svg width="1980" height="1200"');
     var heroImg = new Image();
     heroImg.onload = function () { paint(heroImg); };
     heroImg.onerror = function () { paint(null); };
     heroImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(heroSvg);
     function paint(hero) {
       var canvas = document.createElement('canvas');
-      canvas.width = W; canvas.height = H;
-      var ctx = canvas.getContext('2d');
+      canvas.width = W * 1.5; canvas.height = H * 1.5;
+      var ctx = canvas.getContext('2d'); ctx.scale(1.5, 1.5);
       /* flat sky (COVER-BRIEF3: no dot grids on covers) */
       ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
       /* rolling hill (two ridges, like the printed cover) */
@@ -1727,8 +1727,8 @@ if (typeof module !== 'undefined' && module.exports) {
     var snd = BK.smSoundFor(draft.level);
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
     var canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    var ctx = canvas.getContext('2d');
+    canvas.width = W * 1.5; canvas.height = H * 1.5;
+    var ctx = canvas.getContext('2d'); ctx.scale(1.5, 1.5);
     ctx.fillStyle = d.pageBg; ctx.fillRect(0, 0, W, H);
     /* top strip in the band colour */
     ctx.fillStyle = scene.band.indexOf('gradient') === -1 ? scene.band : d.headerBg;
@@ -1834,8 +1834,8 @@ if (typeof module !== 'undefined' && module.exports) {
     var d = builtBook.design, opts = builtBook.opts;
     var W = 1700, H = opts.trim === '8.5x10' ? 2000 : 2200;
     var canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    var ctx = canvas.getContext('2d');
+    canvas.width = W * 1.5; canvas.height = H * 1.5;
+    var ctx = canvas.getContext('2d'); ctx.scale(1.5, 1.5);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
     /* header band */
     ctx.fillStyle = d.headerBg;
