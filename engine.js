@@ -114,7 +114,7 @@ function picCandidates(C, pack, noun) {
     out.push('assets/storybook/' + noun.w + '.png');
   }
   if ((pack.illustrated || pack.storybook) && C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) {
-    C.PHS_PIC_LIB[noun.w].forEach(function (v) { out.push(v.src); });
+    var ex = PHS_PIC_EXCEPTION[noun.w]; var lib = C.PHS_PIC_LIB[noun.w].slice(); if (ex) lib.sort(function (a, b) { return (b.src.indexOf(ex) !== -1) - (a.src.indexOf(ex) !== -1); }); lib.forEach(function (v) { out.push(v.src); });
   }
   return out;
 }
@@ -130,7 +130,7 @@ function picCandidates(C, pack, noun) {
    books: mixing Noto/Twemoji/Fluent in one book is the
    single biggest "looks generated" tell (Gemini, ChatGPT
    and KDP-seller research all agree). */
-var PHS_PIC_EXCEPTION = { jam: 'jam_3.svg', bug: 'bug_1.svg' };
+var PHS_PIC_EXCEPTION = { jam: 'jam_3.svg', bug: 'bug_1.svg', ham: 'ham_3.svg' };
 function canonicalLibPic(C, noun) {
   var lib = (C.PHS_PIC_LIB && C.PHS_PIC_LIB[noun.w]) || [];
   if (!lib.length) return null;
