@@ -248,7 +248,7 @@
           <button id="pc-sync-btn" class="btn btn-ghost btn-small" type="button">Send this page count to the KDP cover maker below</button>
           <button id="pc-pad-btn" class="btn btn-ghost btn-small" type="button">Add a “Great Job!” pad page (makes the page count even)</button>
         </div>
-        <p class="hint">Selling on Amazon KDP? Use <b>Interior PDF</b> for the book’s inside pages and the <b>KDP cover maker</b> below for the paperback cover — KDP wants them as two separate files.</p>
+        <p class="hint">Selling on Amazon KDP? Use <b>Download Interior PDF</b> for the book’s inside pages and the <b>KDP cover maker</b> below for the paperback cover — KDP wants them as two separate files.</p>
       </section>
 
       <section class="panel panel-build">
@@ -259,11 +259,14 @@
         </div>
         <p id="build-status" class="hint"></p>
         <div class="row">
-          <button id="print-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Save PDF (whole book)</button>
+          <button id="pdf-btn" class="btn btn-cta" type="button" disabled>⬇ Download PDF (whole book)</button>
+        <button id="pdf-interior-btn" class="btn btn-teal" type="button" disabled>⬇ Download Interior PDF</button>
+        <button id="print-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Save PDF (whole book)</button>
           <button id="print-interior-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Interior PDF (no covers — for KDP)</button>
           <button id="png-btn" class="btn btn-teal" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg> Download front cover picture (PNG)</button>
         </div>
-        <div class="pv-bar" id="pv-bar" hidden>
+        <p class="hint">⬇ <b>Download PDF</b> saves a real PDF file in one click — no print window. Use <b>Download Interior PDF</b> for the KDP inside pages. Print / Save PDF still works if you prefer the print window.</p>
+      <div class="pv-bar" id="pv-bar" hidden>
           <div class="pv-group">
             <button id="pv-prev" class="btn btn-ghost btn-small" type="button" aria-label="Previous page">‹ Prev</button>
             <span id="pv-label" class="pv-label">Page 1 of 1</span>
@@ -304,7 +307,8 @@
         <div class="series-levels" id="series-levels"></div>
         <div class="row">
           <button id="series-build-btn" class="btn btn-gold" type="button">Generate the series</button>
-          <button id="series-print-btn" class="btn btn-teal" type="button" disabled>Print series / Save PDF</button>
+          <button id="series-pdf-btn" class="btn btn-cta" type="button" disabled>⬇ Download series PDF</button>
+        <button id="series-print-btn" class="btn btn-teal" type="button" disabled>Print series / Save PDF</button>
         </div>
         <p class="hint" id="series-status"></p>
       </section>
@@ -423,7 +427,8 @@
   <!-- sticky phone action bar (Book tab, small screens) -->
   <div id="mobile-actions" class="mobile-actions">
     <button id="m-build-btn" class="btn btn-cta" type="button">Generate</button>
-    <button id="m-print-btn" class="btn btn-teal" type="button" disabled>Print / PDF</button>
+    <button id="m-pdf-btn" class="btn btn-teal" type="button" disabled>⬇ PDF</button>
+  <button id="m-print-btn" class="btn btn-teal" type="button" disabled>Print / PDF</button>
     <button id="m-png-btn" class="btn btn-teal" type="button" disabled>Cover PNG</button>
   </div>
 </div>
@@ -447,6 +452,9 @@
 <script src="designs.js?v=2efefdf"></script>
 <script src="engine.js?v=2efefdf"></script>
 <script src="book.js?v=2efefdf"></script>
-<script src="app.js?v=2efefdf"></script>
+<script src="app.js?v=pdf1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="pdf.js?v=pdf1"></script>
 </body>
 </html>
