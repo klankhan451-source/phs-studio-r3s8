@@ -83,10 +83,11 @@
     return geo;
   }
 
-  function pdfFileName(doc, fallback) {
+  function pdfFileName(doc, fallback, kind) {
     var name = (doc && (doc.docTitle || doc.title)) || fallback || 'phonics-book';
     name = String(name).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
     if (!name) name = fallback || 'phonics-book';
+    if (kind === 'interior' && !/interior/i.test(name)) name += ' — interior';
     return name.slice(0, 120) + '.pdf';
   }
 
@@ -259,7 +260,7 @@
         throw new Error('The generated file did not pass its PDF check.');
       }
 
-      var fileName = pdfFileName(doc, label.toLowerCase().replace(/\s+/g, '-'));
+      var fileName = pdfFileName(doc, label.toLowerCase().replace(/\s+/g, '-'), kind);
       var blob = new Blob([buffer], { type: 'application/pdf' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
